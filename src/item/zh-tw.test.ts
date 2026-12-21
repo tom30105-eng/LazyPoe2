@@ -51,6 +51,16 @@ describe("zh-TW clipboard", () => {
     }
   });
 
+  it("finds the base of a Taiwanese magic name written without spaces", () => {
+    // Live client: prefix, suffix and base are joined (乳白色的喜悅之紅玉戒指), unlike the spaced synthetic name.
+    expect(complete).toContain("聖禮箭袋 串起之");
+    const joined = readItem(complete.replace("聖禮箭袋 串起之", "串起之聖禮箭袋"))!;
+    expect(joined.baseType).toBe(readItem(complete)!.baseType);
+    expect(joined.mods.map(m => m.canonicalId)).toEqual(readItem(complete)!.mods.map(m => m.canonicalId));
+    expect(possibleMods(joined, modData)).toEqual(possibleMods(readItem(complete)!, modData));
+    expect(possibleMods(readItem(complete.replace("聖禮箭袋 串起之", "串起之聖禮箭袋X"))!, modData)).toBeUndefined();
+  });
+
   it("reads catalyst quality as a property and crafted/desecrated headers as qualified mods", () => {
     // Line shapes seen on the Taiwanese client: 品質（火焰詞綴）, { 已工藝 後綴 … }, { 已褻瀆 後綴 … }.
     const withQuality = complete.replace("--------\n需求", "--------\n品質（火焰詞綴）: +10% (augmented)\n--------\n需求");

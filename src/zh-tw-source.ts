@@ -147,7 +147,8 @@ export async function validateSource(input: LocalSource, data: ModData, confirme
       if (rows.length !== 1 || translated?.length !== 1) { counts.unresolved += rows.length; continue; }
       const [en] = rows, [zh] = translated;
       const matches = data.mods.filter(def => def.domain === "item" && def.kind === en.kind && def.level === en.level && def.name === en.name &&
-        en.family.includes(def.type) && same(def.groups, en.family) && def.text === en.text && (!en.code || def.id === en.code) &&
+        // POE2DB ModFamilyList is RePoE groups; RePoE type can differ (EvasionRating vs IncreasedEvasionRating).
+        same(def.groups, en.family) && def.text === en.text && (!en.code || def.id === en.code) &&
         def.spawn.some(([tag, weight]) => weight > 0 && en.spawn.includes(tag)));
       if (matches.length !== 1) { counts.unresolved++; continue; }
       const [def] = matches;
@@ -172,7 +173,8 @@ export async function validateSource(input: LocalSource, data: ModData, confirme
         const proof = implicitIds.length === 1 && proofs[implicitIds[0]];
         const enText = [...new Set(us.implicit?.[href] ?? [])], zhText = [...new Set(tw.implicit?.[href] ?? [])];
         if (!proof || enText.length !== 1 || zhText.length !== 1 || enText[0].includes("\n") || zhText[0].includes("\n")) { counts.baseUnresolved++; continue; }
-        const english = proof.text.replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2");
+        // Game text markup: [Id|Shown text] and bare [Shown text] (e.g. "to all [ElementalDamage|Elemental] [Resistances]").
+        const english = proof.text.replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2").replace(/\[([^\]|]+)\]/g, "$1");
         if (enText[0] !== english || rollKey(enText[0]) !== rollKey(zhText[0])) { counts.baseUnresolved++; continue; }
         const { label, rolls } = template(zhText[0]);
         const stat = proof.stats[0];

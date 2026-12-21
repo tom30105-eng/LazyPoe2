@@ -68,6 +68,12 @@ function identifyBase(item: ParsedItem, data: ModData, catalog: ZhTwCatalog) {
       const middle = label.slice(prefix ? prefix.length + 1 : 0, suffix ? -suffix.length - 1 : undefined);
       for (const base of index.bases.get(middle) ?? []) matches.add(base);
     }
+    // Taiwanese client magic names join prefix, suffix and base without spaces: 乳白色的喜悅之紅玉戒指.
+    for (const prefix of ["", ...names("prefix")].filter(name => label.startsWith(name))) {
+      const rest = label.slice(prefix.length);
+      for (const suffix of ["", ...names("suffix")].filter(name => rest.startsWith(name)))
+        for (const base of index.bases.get(rest.slice(suffix.length)) ?? []) matches.add(base);
+    }
   }
   const record = unique([...matches]);
   const base = record && data.bases[record.name];
