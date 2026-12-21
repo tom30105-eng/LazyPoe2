@@ -43,6 +43,8 @@ const DEFENCE_LINES: [keyof Defences, RegExp][] = [
 export interface ParsedItem {
   /** Language of the game client that copied the item. */
   language?: GameLanguage;
+  /** zh-TW only: which data identified the item (validated POE2DB pairs, or bundled EE2 texts like FR/ES). */
+  zhTwSource?: "poe2db" | "ee2";
   /** Item class as shown in game (in the game's language). */
   itemClassLabel?: string;
   /** Base name as shown in game, for French items. */

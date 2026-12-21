@@ -1,8 +1,9 @@
-// Reviewed mappings and locally validated source pairs. EE2 candidates stay preview-only.
+// zh-TW (Taiwanese client): reviewed mappings and locally validated POE2DB pairs first; otherwise the
+// bundled EE2 cmn-Hant texts, like French and Spanish (base name, then stat text + tier). Fails closed.
 import confirmed from "../data/zh-tw-confirmed.json";
-import { classLabel } from "./french";
+import { classLabel, statKey, zhTwStatKey } from "./french";
 import { affixSlots, type ParsedItem, type ParsedMod } from "./parser";
-import { canSpawn, type ModData, type ModDef } from "./possible-mods";
+import { canSpawn, modPool, type ModData, type ModDef } from "./possible-mods";
 import { activeLocalCatalog } from "../zh-tw-craft-local";
 
 interface RollRange { min: number; max: number; integer: boolean }
@@ -117,7 +118,8 @@ function identifyMods(item: ParsedItem, data: ModData, catalog: ZhTwCatalog, res
 
 export function resolveZhTw(item: ParsedItem, data: ModData, catalog: ZhTwCatalog = activeLocalCatalog(data) ?? confirmed): ParsedItem {
   const resolved = identifyBase(item, data, catalog);
-  if (!resolved) return item;
+  if (!resolved) return resolveZhTwEe2(item, data);
+  item.zhTwSource = "poe2db";
   const { record } = resolved;
   item.baseLabel ??= item.baseType;
   item.baseType = record.name;
@@ -154,4 +156,70 @@ export function verifiedZhTwMods(item: ParsedItem, data: ModData, catalog: ZhTwC
   const slots = affixSlots(item);
   return (explicit.size > 0 || item.rarity === "Normal") && resolved.record.implicitIds.every((id) => ids.has(id)) &&
     slots.prefixes.used <= slots.prefixes.max && slots.suffixes.used <= slots.suffixes.max ? explicit : undefined;
+}
+
+/** English base of a zh-TW label from the bundled EE2 names: exact, else (magic items only) the longest
+ * name the label ends with: Taiwanese magic names are prefix + suffix + base, joined (乳白色的喜悅之紅玉戒指). */
+function ee2Base(label: string, rarity: string, data: ModData): string | undefined {
+  const names = data.zhTW?.bases ?? {};
+  const english = (name: string) => names[name] in data.bases ? names[name] : undefined;
+  if (english(label)) return english(label);
+  if (rarity !== "Magic") return undefined;
+  let best: string | undefined;
+  for (const name of Object.keys(names)) if (label.endsWith(name) && english(name) && (!best || name.length > best.length)) best = name;
+  return best && english(best);
+}
+
+/** The modifier definition of a copied prefix/suffix: stat texts to English keys, then the tier in its family. */
+function ee2Mod(mod: ParsedMod, item: ParsedItem, baseName: string, data: ModData): ModDef | undefined {
+  const zh = data.zhTW;
+  if (!zh || (mod.kind !== "prefix" && mod.kind !== "suffix") || !mod.tier || !mod.lines.length) return undefined;
+  const keys = mod.lines.map((line) => zh.toEnglish[zhTwStatKey(line)]);
+  if (keys.some((key) => !key)) return undefined;
+  const base = data.bases[baseName];
+  const pool = mod.qualifier === "Desecrated" ? data.desecrated.filter((def) => canSpawn(def, base)) : modPool(baseName, data);
+  const wanted = keys.join("\n");
+  const family = pool.filter((def) => def.kind === mod.kind && def.text.split("\n").map(statKey).join("\n") === wanted)
+    .sort((a, b) => b.level - a.level);
+  const def = family[mod.tier - 1];
+  // Two definitions at the tier's level, or above the item level: not a reading we can trust.
+  if (!def || family.filter((other) => other.level === def.level).length !== 1 || (item.itemLevel ?? 0) < def.level) return undefined;
+  return def;
+}
+
+function resolveZhTwEe2(item: ParsedItem, data: ModData): ParsedItem {
+  const baseName = ee2Base((item.baseLabel ?? item.baseType).normalize("NFC"), item.rarity, data);
+  if (!baseName) return item;
+  item.zhTwSource = "ee2";
+  item.baseLabel ??= item.baseType;
+  item.baseType = baseName;
+  item.itemClass = classLabel(data.bases[baseName].itemClass);
+  for (const mod of item.mods) {
+    const def = ee2Mod(mod, item, baseName, data);
+    mod.canonicalId = def?.id;
+    if (def) {
+      mod.nameLabel ??= mod.name;
+      mod.name = def.name;
+    }
+  }
+  return item;
+}
+
+/** EE2-identified items: every prefix and suffix must still read as a definition of the current data. */
+export function verifiedZhTwEe2Mods(item: ParsedItem, data: ModData): Map<ParsedMod, ModDef> | undefined {
+  if (item.zhTwSource !== "ee2" || !item.isAdvancedCopy || !item.baseLabel || item.unidentified || item.corrupted || item.mirrored ||
+      item.sanctified || !["Normal", "Magic", "Rare"].includes(item.rarity) || !Number.isSafeInteger(item.itemLevel) ||
+      ee2Base(item.baseLabel.normalize("NFC"), item.rarity, data) !== item.baseType) return undefined;
+  const explicit = new Map<ParsedMod, ModDef>();
+  const groups = new Set<string>();
+  for (const mod of item.mods) {
+    if (mod.kind !== "prefix" && mod.kind !== "suffix") continue;
+    const def = ee2Mod(mod, item, item.baseType, data);
+    if (!def || def.id !== mod.canonicalId || def.groups.some((group) => groups.has(group))) return undefined;
+    def.groups.forEach((group) => groups.add(group));
+    explicit.set(mod, def);
+  }
+  const slots = affixSlots(item);
+  return (explicit.size > 0 || item.rarity === "Normal") && slots.prefixes.used <= slots.prefixes.max &&
+    slots.suffixes.used <= slots.suffixes.max ? explicit : undefined;
 }

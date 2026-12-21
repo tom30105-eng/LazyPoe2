@@ -1,5 +1,5 @@
 import type { FrenchData } from "./french";
-import { verifiedZhTwMods } from "./zh-tw";
+import { verifiedZhTwEe2Mods, verifiedZhTwMods } from "./zh-tw";
 // Works out which modifiers can still roll in an item's free affix slots,
 // using the crafting rules: base tags, item level and mod groups.
 
@@ -175,7 +175,7 @@ export function clearModCaches() {
   bloodforgedCache.clear();
 }
 /** Mods that can roll on a base (cached: filtering ~2000 mods on every render adds up). */
-function modPool(baseName: string, data: ModData): ModDef[] {
+export function modPool(baseName: string, data: ModData): ModDef[] {
   let pool = poolCache.get(baseName);
   if (!pool) {
     const base = data.bases[baseName];
@@ -225,7 +225,7 @@ function familyTiers(sortedByLevelDesc: ModDef[], weight: WeightOf = noWeight): 
 export function currentModTiers(item: ParsedItem, data: ModData): (ModTier[] | undefined)[] {
   const baseName = findBaseName(item, data);
   const pool = baseName ? modPool(baseName, data) : [];
-  const zhTw = item.language === "zh-TW";
+  const zhTw = item.language === "zh-TW" && item.zhTwSource !== "ee2";
   const verified = zhTw ? verifiedZhTwMods(item, data) : undefined;
   return item.mods.map((mod) => {
     const def = pool.find((d) => zhTw
@@ -255,7 +255,7 @@ export function baseTiers(baseName: string, data: ModData): { name: string; base
 /** The bounded zh-TW slice can predict only when every copied modifier is verified. */
 export function hasSupportedAffixes(item: ParsedItem, data: ModData): boolean {
   if (item.language !== "zh-TW") return true;
-  return !!verifiedZhTwMods(item, data);
+  return item.zhTwSource === "ee2" ? !!verifiedZhTwEe2Mods(item, data) : !!verifiedZhTwMods(item, data);
 }
 
 export function possibleMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
