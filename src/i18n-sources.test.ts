@@ -48,7 +48,7 @@ it("every message Wealth and Send /played can show has a French and a Spanish ve
 it("no text is written straight in a template, without t()", () => {
   const files = import.meta.glob(["./**/*.vue"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   // Names, formats and languages, the same everywhere; the fixed names of currencies in a list.
-  const same = /^(LazyPoe2|Reddit|English|Français|Español|· ilvl|· div|OCR ON|POESESSID|Name#1234|XXXX-XXXX-XXXX-XXXX)$/;
+  const same = /^(LazyPoe2|LazyPoe2 TW Dev|Reddit|English|Français|Español|· ilvl|· div|OCR ON|POESESSID|Name#1234|XXXX-XXXX-XXXX-XXXX)$/;
   const found: string[] = [];
   for (const [file, source] of Object.entries(files)) {
     const template = source.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->|<option>[^<]*<\/option>/g, "").replace(/\{\{[\s\S]*?\}\}/g, "");

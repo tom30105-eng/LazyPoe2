@@ -123,7 +123,7 @@ fn prepare_spare(app: &AppHandle) {
     // Not on the command's thread: building a window there can deadlock on Windows.
     std::thread::spawn(move || {
         let built = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html?view=overlay".into()))
-            .title("LazyPoe2 Overlay")
+            .title("LazyPoe2 TW Dev Overlay")
             .inner_size(460.0, 600.0)
             .min_inner_size(280.0, 120.0)
             .visible(false)

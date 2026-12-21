@@ -65,7 +65,7 @@ onUnmounted(() => unlistenGame?.());
 <template>
   <header class="titlebar" data-tauri-drag-region>
     <img :src="icon" alt="" class="icon" data-tauri-drag-region />
-    <div class="title" data-tauri-drag-region>LazyPoe2<template v-if="release"> - <button
+    <div class="title" data-tauri-drag-region>LazyPoe2 TW Dev<template v-if="release"> - <button
       type="button"
       class="release"
       :class="{ edition }"

@@ -1,20 +1,38 @@
-// Only individually sourced mappings belong here. Candidate EE2 data stays outside the app.
+// Reviewed mappings and locally validated source pairs. EE2 candidates stay preview-only.
 import confirmed from "../data/zh-tw-confirmed.json";
 import { classLabel } from "./french";
 import { affixSlots, type ParsedItem, type ParsedMod } from "./parser";
 import { canSpawn, type ModData, type ModDef } from "./possible-mods";
+import { activeLocalCatalog } from "../zh-tw-craft-local";
 
 interface RollRange { min: number; max: number; integer: boolean }
-type ConfirmedLine = { statId: string; en: string; label: string } &
+type ConfirmedLine = { statId?: string; en: string; label: string } &
   (RollRange | { rolls: RollRange[] });
 type Lines = ConfirmedLine[];
-export type ZhTwCatalog = Pick<typeof confirmed, "repoeVersion" | "bases"> & {
+export type ZhTwCatalog = Pick<typeof confirmed, "repoeVersion"> & {
+  bases: (Omit<typeof confirmed.bases[number], "footer"> & { footer?: string })[];
   implicit: (Omit<typeof confirmed.implicit[number], "lines"> & { lines: Lines })[];
-  affixes: (Omit<typeof confirmed.affixes[number], "lines"> & { lines: Lines })[];
+  affixes: (Omit<typeof confirmed.affixes[number], "lines"> & { lines: Lines; baseNames?: string[] })[];
 };
 
 function unique<T>(matches: T[]): T | undefined {
   return matches.length === 1 ? matches[0] : undefined;
+}
+
+const catalogIndexes = new WeakMap<ZhTwCatalog, { bases: Map<string, ZhTwCatalog["bases"]>; affixes: Map<string, ZhTwCatalog["affixes"]> }>();
+function catalogIndex(catalog: ZhTwCatalog) {
+  let index = catalogIndexes.get(catalog);
+  if (index) return index;
+  const bases = new Map<string, ZhTwCatalog["bases"]>();
+  const affixes = new Map<string, ZhTwCatalog["affixes"]>();
+  for (const base of catalog.bases) bases.set(base.label, [...(bases.get(base.label) ?? []), base]);
+  for (const affix of catalog.affixes) {
+    const key = `${affix.kind}:${affix.label}:${affix.tier}`;
+    affixes.set(key, [...(affixes.get(key) ?? []), affix]);
+  }
+  index = { bases, affixes };
+  catalogIndexes.set(catalog, index);
+  return index;
 }
 
 const numberSource = "[+-]?\\d+(?:\\.\\d+)?";
@@ -37,16 +55,21 @@ function matchesLines(lines: string[], templates: Lines): boolean {
 
 function identifyBase(item: ParsedItem, data: ModData, catalog: ZhTwCatalog) {
   const label = (item.baseLabel ?? item.baseType).normalize("NFC");
-  const exact = catalog.bases.filter((base) => base.label === label);
-  const matches = exact.length || item.rarity !== "Magic" ? exact : catalog.bases.filter((base) => {
-    const names = (kind: string) => catalog.affixes.filter((affix) => affix.kind === kind &&
-      (!item.isAdvancedCopy || item.mods.some((mod) => mod.kind === kind && (mod.nameLabel ?? mod.name) === affix.label)))
-      .map((affix) => affix.label);
-    return ["", ...names("prefix")].some((prefix) => ["", ...names("suffix")].some((suffix) =>
-      [prefix, base.label, suffix].filter(Boolean).join(" ") === label,
-    ));
-  });
-  const record = unique(matches);
+  const index = catalogIndex(catalog);
+  const exact = index.bases.get(label) ?? [];
+  const names = (kind: string) => [...new Set(catalog.affixes.filter(affix => affix.kind === kind &&
+    (!item.isAdvancedCopy || item.mods.some(mod => mod.kind === kind && (mod.nameLabel ?? mod.name) === affix.label)))
+    .map(affix => affix.label))];
+  const matches = new Set(exact);
+  if (!exact.length && item.rarity === "Magic") {
+    const prefixes = ["", ...names("prefix")].filter(name => !name || label.startsWith(name + " "));
+    const suffixes = ["", ...names("suffix")].filter(name => !name || label.endsWith(" " + name));
+    for (const prefix of prefixes) for (const suffix of suffixes) {
+      const middle = label.slice(prefix ? prefix.length + 1 : 0, suffix ? -suffix.length - 1 : undefined);
+      for (const base of index.bases.get(middle) ?? []) matches.add(base);
+    }
+  }
+  const record = unique([...matches]);
   const base = record && data.bases[record.name];
   if (!record || !base || (item.itemClassLabel ?? item.itemClass) !== record.classLabel ||
       base.itemClass !== record.itemClass || base.domain !== record.domain || base.level !== record.level ||
@@ -67,8 +90,9 @@ function identifyMods(item: ParsedItem, data: ModData, catalog: ZhTwCatalog, res
       return match && { id: match.id };
     }
     if (mod.kind !== "prefix" && mod.kind !== "suffix") return undefined;
-    const entry = unique(catalog.affixes.filter((affix) => affix.kind === mod.kind &&
-      affix.label === (mod.nameLabel ?? mod.name)?.normalize("NFC") && affix.tier === mod.tier &&
+    const key = `${mod.kind}:${(mod.nameLabel ?? mod.name)?.normalize("NFC")}:${mod.tier}`;
+    const entry = unique((catalogIndex(catalog).affixes.get(key) ?? []).filter((affix) =>
+      (!affix.baseNames || affix.baseNames.includes(resolved.record.name)) &&
       matchesLines(mod.lines, affix.lines),
     ));
     if (!entry || (item.itemLevel ?? 0) < entry.level) return undefined;
@@ -85,7 +109,7 @@ function identifyMods(item: ParsedItem, data: ModData, catalog: ZhTwCatalog, res
   });
 }
 
-export function resolveZhTw(item: ParsedItem, data: ModData, catalog: ZhTwCatalog = confirmed): ParsedItem {
+export function resolveZhTw(item: ParsedItem, data: ModData, catalog: ZhTwCatalog = activeLocalCatalog(data) ?? confirmed): ParsedItem {
   const resolved = identifyBase(item, data, catalog);
   if (!resolved) return item;
   const { record } = resolved;
@@ -104,7 +128,7 @@ export function resolveZhTw(item: ParsedItem, data: ModData, catalog: ZhTwCatalo
 }
 
 /** Check against the current data, including items parsed before a remote refresh. */
-export function verifiedZhTwMods(item: ParsedItem, data: ModData, catalog: ZhTwCatalog = confirmed): Map<ParsedMod, ModDef> | undefined {
+export function verifiedZhTwMods(item: ParsedItem, data: ModData, catalog: ZhTwCatalog = activeLocalCatalog(data) ?? confirmed): Map<ParsedMod, ModDef> | undefined {
   if (!item.isAdvancedCopy || !item.baseLabel || item.unidentified || item.corrupted || item.mirrored || item.sanctified ||
       !["Normal", "Magic", "Rare"].includes(item.rarity) || !Number.isSafeInteger(item.itemLevel)) return undefined;
   const resolved = identifyBase(item, data, catalog);

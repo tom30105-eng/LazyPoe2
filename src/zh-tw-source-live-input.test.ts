@@ -1,0 +1,46 @@
+// Optional local validation with legitimately obtained input. The generated source stays outside Git.
+// @ts-expect-error Node-only test, without @types/node in the frontend project.
+import { readFileSync } from "node:fs";
+// @ts-expect-error Node-only test, without @types/node in the frontend project.
+import process from "node:process";
+import { expect, it } from "vitest";
+import confirmed from "./data/zh-tw-confirmed.json";
+import { modData, readItem } from "./mod-data";
+import { possibleMods } from "./item/possible-mods";
+import { validateSource } from "./zh-tw-source";
+import { localCraft } from "./zh-tw-craft-local";
+import { gameName, language, modText } from "./i18n";
+
+const localInput = process.env.LAZYPOE2_TW_SOURCE;
+
+it.skipIf(!localInput)("compares weapon, armour and jewellery with real paired source evidence", async () => {
+  const validated = await validateSource(JSON.parse(readFileSync(localInput!, "utf8")), modData, confirmed);
+  const cases = [
+    { base: "Crude Bow", zh: "粗製弓", cls: "Bows", twCls: "弓", property: "物理傷害: 7-12\n暴擊率: 5.00%\n每秒攻擊次數: 1.20", prefixTier: 8, prefixId: "LocalIncreasedPhysicalDamagePercent1", prefix: "重量的", zhLine: "增加45(40-49)%物理傷害", enLine: "45(40-49)% increased Physical Damage", suffixId: "Dexterity1", suffix: "貓鼬之", suffixLine: "+6(5-8)點敏捷", suffixEn: "+6(5-8) to Dexterity" },
+    { base: "Rusted Cuirass", zh: "生鏽胸甲", cls: "Body Armours", twCls: "胸甲", property: "護甲值: 20", prefixTier: 13, prefixId: "IncreasedLife1", prefix: "健壯之", zhLine: "+15(10-19)最大生命", enLine: "+15(10-19) to maximum Life", suffixId: "Strength1", suffix: "野蠻之", suffixLine: "+6(5-8)點力量", suffixEn: "+6(5-8) to Strength" },
+    { base: "Ruby Ring", zh: "紅玉戒指", cls: "Rings", twCls: "戒指", property: "", prefixTier: 8, prefixId: "IncreasedLife1", prefix: "健壯之", zhLine: "+15(10-19)最大生命", enLine: "+15(10-19) to maximum Life", suffixId: "Strength1", suffix: "野蠻之", suffixLine: "+6(5-8)點力量", suffixEn: "+6(5-8) to Strength", implicit: "RingImplicitFireResistance1" },
+  ];
+  // Original synthetic item bodies, never a player's complete pasted item.
+  try {
+    localCraft.value = validated;
+    language.value = "zh-TW";
+    expect(gameName("Ruby Ring")).toBe("紅玉戒指");
+    expect(modText("+(10-19) to maximum Life")).toBe("+(10-19)最大生命");
+    for (const example of cases) {
+      const prefix = modData.mods.find(m => m.id === example.prefixId)!;
+      const suffix = modData.mods.find(m => m.id === example.suffixId)!;
+      const implicitTw = example.implicit ? "\n--------\n{ 固定詞綴 }\n+25(20-30)%火焰抗性" : "";
+      const implicitEn = example.implicit ? "\n--------\n{ Implicit Modifier }\n+25(20-30)% to Fire Resistance" : "";
+      const property = example.property ? `\n--------\n${example.property}` : "";
+      const tw = `物品種類: ${example.twCls}\n稀有度: 稀有\n合成測試物品\n${example.zh}${property}\n--------\n需求:\n等級: 10\n--------\n物品等級: 75${implicitTw}\n--------\n{ 前綴 "${example.prefix}"(階層：${example.prefixTier}) }\n${example.zhLine}\n--------\n{ 後綴 "${example.suffix}"(階層：8) }\n${example.suffixLine}`;
+      const en = `Item Class: ${example.cls}\nRarity: Rare\nSynthetic item\n${example.base}\n--------\nItem Level: 75${implicitEn}\n--------\n{ Prefix Modifier "${prefix.name}" (Tier: ${example.prefixTier}) }\n${example.enLine}\n--------\n{ Suffix Modifier "${suffix.name}" (Tier: 8) }\n${example.suffixEn}`;
+      const parsed = readItem(tw)!;
+      expect(parsed.baseType, example.base).toBe(example.base);
+      expect(parsed.mods.map(mod => mod.canonicalId), example.base).toEqual([...(example.implicit ? [example.implicit] : []), example.prefixId, example.suffixId]);
+      expect(possibleMods(parsed, modData), example.base).toBeDefined();
+      expect(possibleMods(parsed, modData)).toEqual(possibleMods(readItem(en)!, modData));
+      expect(possibleMods(readItem(`${tw}\n--------\n未知詞綴` )!, modData)).toBeUndefined();
+      if (example.implicit) expect(possibleMods(readItem(tw.replace(implicitTw, ""))!, modData)).toBeUndefined();
+    }
+  } finally { localCraft.value = undefined; language.value = "en"; }
+});

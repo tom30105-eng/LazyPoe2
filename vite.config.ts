@@ -29,14 +29,14 @@ export default defineConfig(() => ({
   build: { chunkSizeWarningLimit: 1500 },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
-    port: 1420,
+    port: 1426,
     strictPort: true,
     host: host || false,
     hmr: host
       ? {
           protocol: "ws",
           host,
-          port: 1421,
+          port: 1427,
         }
       : undefined,
     watch: {

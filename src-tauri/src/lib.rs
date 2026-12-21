@@ -248,7 +248,6 @@ pub fn run() {
     tauri::Builder::default()
         // Must be the first plugin: a second launch just shows the running copy's window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main_window(app)))
-        .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -259,7 +258,6 @@ pub fn run() {
                 })
                 .build(),
         )
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
         .on_window_event(tray::on_window_event)
@@ -317,11 +315,16 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             log::init(&handle);
-            log::line(format!("LazyPoe2 {} started.", handle.package_info().version));
+            log::line(format!("LazyPoe2 TW Dev {} started.", handle.package_info().version));
             crash::install(&handle);
             tray::create(app)?;
             // Loaded here unless a window already asked for them (see SettingsState).
             settings::current(&handle);
+            // Native smoke: show the isolated window without installing global input hooks.
+            if std::env::var_os("LAZYPOE2_TW_SMOKE").is_some() {
+                tray::show_main_window(&handle);
+                return Ok(());
+            }
             hotkeys::start_mouse_hook(handle.clone());
             hot_corner::start(handle.clone());
             let watch = handle.clone();

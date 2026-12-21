@@ -1,3 +1,4 @@
+throw "Release and signing are disabled for the LazyPoe2 TW development fork."
 ﻿# Builds a signed release (installer + latest.json for the in-app updater).
 # The signing key stays outside the repository: %USERPROFILE%\.tauri\lazypoe2-updater.key.
 # Then upload the files from src-tauri\target\release\bundle\nsis to a GitHub release

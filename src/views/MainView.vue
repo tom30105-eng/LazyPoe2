@@ -17,7 +17,6 @@ import { createPlayedReturn } from "../wealth/played-return";
 import WealthPanel from "../components/WealthPanel.vue";
 import SpanishNote from "../components/SpanishNote.vue";
 import { invoke } from "@tauri-apps/api/core";
-import { dailyUpdateCheck, installUpdate, updateState } from "../updates";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
 import { prices, refreshPrices } from "../prices";
 import { marketName } from "../item/market";
@@ -130,7 +129,6 @@ onMounted(async () => {
   watchDebugState();
   try {
     settings.value = await getSettings();
-    dailyUpdateCheck();
     refreshPrices(settings.value.prices);
     refreshModData();
     refreshSupporter();
@@ -195,11 +193,6 @@ onUnmounted(() => {
     <div v-if="debugState.recording" class="recording-banner">
       <span class="dot"></span> {{ t("Recording a problem") }}
       <button @click="optionsOpen = true">{{ t("Options") }}</button>
-    </div>
-    <div v-if="updateState.available" class="update-banner">
-      {{ t("LazyPoe2 {version} is available.", { version: updateState.available.version }) }}
-      <button v-if="updateState.progress === null" @click="installUpdate">{{ t("Install and restart") }}</button>
-      <span v-else>{{ t("Downloading… {percent}%", { percent: updateState.progress }) }}</span>
     </div>
     <template v-if="optionsOpen">
       <h1 class="options-title">{{ t("Options") }}</h1>

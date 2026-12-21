@@ -257,6 +257,19 @@ const ZH_TW_MOD_KINDS: Record<string, ModKind> = {
 };
 
 function parseZhTwSection(section: string[], item: ParsedItem, labels: Labels): void {
+  // Observed Taiwanese client property/requirements blocks (EE2 issue #69).
+  // Only consume an entire recognized metadata section before the item level.
+  if (item.itemLevel === undefined && !section.some(line => line.startsWith("{"))) {
+    const suffix = "(?: \\(augmented\\))?";
+    const property = new RegExp(`^(?:品質: \\+\\d+%|物理傷害: \\d+-\\d+|暴擊率: \\d+(?:\\.\\d+)?%|每秒攻擊次數: \\d+(?:\\.\\d+)?|護甲值: \\d+)${suffix}$`);
+    if (section.some(line => property.test(line)) && section.every(line => property.test(line) || line === item.itemClassLabel)) return;
+    if (/^需求[:：]$/.test(section[0]) && section.length > 1 && section.slice(1).every(line => /^(?:等級|力量|敏捷|智慧)[:：] *\d+(?: \(unmet\))?$/.test(line))) {
+      const level = /^等級[:：] *(\d+)$/.exec(section[1]);
+      if (level) item.requiredLevel = Number(level[1]);
+      return;
+    }
+    if (section.length === 1 && /^插槽[:：] *(?:S(?: +S)*|[BGR](?:-[BGR])*)$/.test(section[0])) return;
+  }
   let mod: ParsedMod | undefined;
   for (const line of section) {
     // Unknown brace headers also open a new block. Their lines must never become part

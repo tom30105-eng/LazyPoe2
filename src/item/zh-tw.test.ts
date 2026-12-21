@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import advanced from "./fixtures/synthetic-zh-tw-advanced-quiver.txt?raw";
+import advancedRaw from "./fixtures/synthetic-zh-tw-advanced-quiver.txt?raw";
 import simple from "./fixtures/synthetic-zh-tw-simple-quiver.txt?raw";
 import english from "./fixtures/synthetic-en-complete-quiver.txt?raw";
-import complete from "./fixtures/synthetic-zh-tw-complete-quiver.txt?raw";
+import completeRaw from "./fixtures/synthetic-zh-tw-complete-quiver.txt?raw";
 import confirmed from "../data/zh-tw-confirmed.json";
 import { modData, readItem } from "../mod-data";
 import { canPriceCheck } from "./gem-trade";
@@ -11,6 +11,8 @@ import { affixSlots, parseItem, isSimpleCopy } from "./parser";
 import { resolveZhTw, verifiedZhTwMods, type ZhTwCatalog } from "./zh-tw";
 
 // Original synthetic lines using observed clipboard syntax; no full player reports.
+const advanced = advancedRaw.replace(/\r\n/g, "\n");
+const complete = completeRaw.replace(/\r\n/g, "\n");
 const suffixLine = "有+22(21-23)%滿溢機率穿透一個目標";
 
 describe("zh-TW clipboard", () => {

@@ -646,12 +646,6 @@ fn settings_path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join("settings.json"))
 }
 
-/// Settings file of the app's former name (OverlayPoe2), copied over on first run.
-fn legacy_settings_path(app: &AppHandle) -> Option<PathBuf> {
-    let dir = app.path().app_config_dir().ok()?;
-    Some(dir.parent()?.join("com.overlaypoe2.app").join("settings.json"))
-}
-
 /// Reads and parses a settings file. A read that fails (file briefly locked, by an antivirus or
 /// the installer) is tried again a few times.
 /// The weapon set slots ("Weapon 1", "Offhand 1", "Weapon 2", "Offhand 2") an item type can take.
@@ -711,13 +705,6 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
 pub fn load(app: &AppHandle) -> Settings {
     // Can run before the app's setup (a window asked first): the log must be ready.
     log::init(app);
-    if let (Some(path), Some(legacy)) = (settings_path(app), legacy_settings_path(app))
-        && !path.exists()
-        && legacy.exists()
-    {
-        let _ = path.parent().map(fs::create_dir_all);
-        let _ = fs::copy(&legacy, &path);
-    }
     let Some(path) = settings_path(app) else {
         log::line("Settings: no config folder, defaults used.");
         return Settings::default();

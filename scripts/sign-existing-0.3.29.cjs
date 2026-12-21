@@ -1,3 +1,4 @@
+throw Error("Signing is disabled for the LazyPoe2 TW development fork.");
 // Signing-only recovery of the passwordless configuration recorded in release.ps1 since 8f051d8.
 // No key content is read here: the established Tauri signer loads its configured key file.
 const fs = require('node:fs');

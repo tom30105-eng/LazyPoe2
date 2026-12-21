@@ -10,6 +10,7 @@ import zhTW from "./data/ui-zh-tw.json";
 import zhTerms from "./data/terms-zh-tw.json";
 import zhConfirmed from "./data/zh-tw-confirmed.json";
 import { provisionalName } from "./zh-tw-local";
+import { localCraft } from "./zh-tw-craft-local";
 import { isTauri } from "@tauri-apps/api/core";
 
 export type Language = "en" | "fr" | "es" | "zh-TW";
@@ -1324,6 +1325,11 @@ export const gameName = (english: string) => {
   if (language.value === "zh-TW") {
     const confirmed = zhNames.get(english);
     if (confirmed) return confirmed;
+    const local = localCraft.value;
+    if (local?.catalog.repoeVersion === modData.version) {
+      const translated = local.displayNames.get(english);
+      if (translated) return translated;
+    }
     const provisional = provisionalName(english, modData);
     return provisional ? `${provisional}〔未查證〕` : `${english}〔英文原文〕`;
   }
@@ -1337,9 +1343,10 @@ const zhStats = Object.fromEntries([...zhConfirmed.affixes, ...zhConfirmed.impli
 /** Mod text in the current interface language. */
 export function modText(english: string): string {
   if (language.value === "zh-TW") {
-    return english.split("\n").map((line) => zhStats[statKey(line)]
+    const local = localCraft.value;
+    return english.split("\n").map((line) => (local?.catalog.repoeVersion === modData.version ? local.displayStats.get(line) : undefined) ?? (zhStats[statKey(line)]
       ? frenchModText(line, { bases: {}, names: {}, toEnglish: {}, toFrench: zhStats })
-      : `${line}〔英文原文〕`).join("\n");
+      : `${line}〔英文原文〕`)).join("\n");
   }
   return language.value === "en" ? english : frenchModText(english, language.value === "es" ? modData.es : modData.fr);
 }
