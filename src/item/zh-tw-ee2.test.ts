@@ -105,6 +105,36 @@ describe("zh-TW with EE2 texts", () => {
     expect(readItem(magic.replace("紅玉戒指", "紅玉戒指X"))!.zhTwSource).toBeUndefined();
   });
 
+  it("reads lines observed on the Taiwanese client and POE2DB tw (not generated from EE2)", () => {
+    // Real lines: a live Heavy Belt copy and POE2DB tw pages. The tier comes from the English data.
+    const lines = ["+121(120-139)最大生命", "+38(36-40)%閃電抗性", "+30(26-30)%火焰抗性", "+6(5-8)點力量"];
+    const english = ["+(120-139) to maximum Life", "+(36-40)% to Lightning Resistance", "+(26-30)% to Fire Resistance", "+(5-8) to Strength"];
+    const pool = modPool("Heavy Belt", modData);
+    const blocks = english.map((text, i) => {
+      const def = pool.find((d) => d.text === text)!;
+      const family = pool.filter((d) => d.kind === def.kind && d.type === def.type).sort((a, b) => b.level - a.level);
+      return { def, block: `{ ${def.kind === "prefix" ? "前綴" : "後綴"} "測試"(階層：${family.indexOf(def) + 1}) }\n${lines[i]}` };
+    });
+    const item = readItem(`物品種類: 腰帶\n稀有度: 稀有\n腐屍 縛靈\n重革腰帶\n--------\n物品等級: 82\n--------\n${blocks.map((b) => b.block).join("\n")}`)!;
+    expect(item.mods.map((m) => m.canonicalId)).toEqual(blocks.map((b) => b.def.id));
+    expect(possibleMods(item, modData)).toBeDefined();
+  });
+
+  it("fails closed on crafted or desecrated modifiers, unknown blocks and other roll ranges", () => {
+    const text = belt();
+    for (const word of ["已工藝", "已褻瀆"]) expect(possibleMods(readItem(text.replace("{ 後綴 ", `{ ${word} 後綴 `))!, modData)).toBeUndefined();
+    expect(possibleMods(readItem(`${text}\n{ 未知標頭 }\n+5未知數值`)!, modData)).toBeUndefined();
+    const range = text.match(/\((\d+)-(\d+)\)/)!;
+    expect(possibleMods(readItem(text.replace(range[0], `(${range[1]}-${Number(range[2]) + 1})`))!, modData)).toBeUndefined();
+  });
+
+  it("does not fall back to EE2 for a base the reviewed data knows but cannot verify", () => {
+    // 聖禮箭袋 is a reviewed base: a wrong item class must stay unresolved, not be re-read through EE2.
+    const quiver = readItem(`物品種類: 戒指\n稀有度: 稀有\n測試 名稱\n聖禮箭袋\n--------\n物品等級: 70`)!;
+    expect(quiver.zhTwSource).toBeUndefined();
+    expect(possibleMods(quiver, modData)).toBeUndefined();
+  });
+
   it("fails closed on duplicate groups and on corrupted items", () => {
     const text = belt();
     const first = text.match(/\{ 前綴[^\n]*\n[^\n]*/)![0];

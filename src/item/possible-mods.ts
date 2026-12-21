@@ -225,8 +225,9 @@ function familyTiers(sortedByLevelDesc: ModDef[], weight: WeightOf = noWeight): 
 export function currentModTiers(item: ParsedItem, data: ModData): (ModTier[] | undefined)[] {
   const baseName = findBaseName(item, data);
   const pool = baseName ? modPool(baseName, data) : [];
-  const zhTw = item.language === "zh-TW" && item.zhTwSource !== "ee2";
-  const verified = zhTw ? verifiedZhTwMods(item, data) : undefined;
+  const zhTw = item.language === "zh-TW";
+  const verified = item.language !== "zh-TW" ? undefined
+    : item.zhTwSource === "ee2" ? verifiedZhTwEe2Mods(item, data) : verifiedZhTwMods(item, data);
   return item.mods.map((mod) => {
     const def = pool.find((d) => zhTw
       ? d === verified?.get(mod)

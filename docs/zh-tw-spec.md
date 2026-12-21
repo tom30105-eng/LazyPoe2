@@ -127,3 +127,14 @@ Deliver source adapter, usable validated local data route where inputs allow, ac
 
 ## Execution / verification
 Docs-only bootstrap via ORCHESTRATOR_DIRECT. Runtime multi-file implementation needs CODING_AGENT with repo worktree and Windows verification. Main stays unchanged; no merge or release authorization. Current CI is .github/workflows/ci.yml; check action availability in the fork. GitHub Issues disabled at initial discovery: this contract and draft PR track bootstrap until project owner authorizes enabling issues or another bounded tracking path is agreed. No runtime test or build performed for docs-only slice.
+
+## ZH-04 — EE2 cmn-Hant as the main zh-TW source (owner decision 2026-12-21)
+
+The owner chose to reuse the FR/ES mechanism instead of tuning a separate one ("if something ready exists, use it"). This replaces the earlier "EE2 is preview-only" rule above; POE2DB tw stays the cross-check and the path that runs first. Needs 依依's review.
+
+- Agreement check before the switch (`scripts/compare-ee2-poe2db.mjs`, EE2 `a025aeb` vs validated POE2DB pairs observed 2026-12-21): bases 127/129 identical, 0 different, 2 missing in EE2 (Runemastered Raider Plate, Golden Hoop); stat lines 67/68 identical, 0 different, 1 missing (`reduced Attribute Requirements`, written as negated increased in EE2). EE2 has no affix names; FR/ES do not use them either.
+- Data: `node scripts/build-zh-tw-ee2-data.mjs` writes `zhTW` (bases, names, toEnglish, toFrench) into `src/data/mod-data.json` from the sha256-pinned EE2 files, like `es`. Other fields stay byte-identical. One Chinese text read as several English stats keeps the equipment one, else none (15 dropped); one Chinese name for two bases is dropped (2: 詛咒之刃, 緊繃十字弓).
+- Resolver order: reviewed/local POE2DB catalog first (unchanged). A base that catalog knows but cannot verify stays unresolved. Otherwise EE2: exact base name, or for magic items the longest base name the label ends with; each prefix/suffix line through `zhTwStatKey`, one family type, the copied tier, the copied roll ranges equal to the definition's, item level at least the definition's level.
+- No prediction when: any prefix/suffix is unknown, has no tier, another range or a shared level; crafted (已工藝) or desecrated (已褻瀆) modifiers; unknown blocks; duplicate ids or groups; too many affixes; corrupted, mirrored, unidentified, unique or simple copies.
+- Still disabled for zh-TW: currency simulation, compare, trade/pricing.
+- Tests: `src/item/zh-tw-ee2.test.ts` compares Taiwanese copies with English copies on belt, staff, rings and body armour, uses lines observed on the live client and POE2DB, and covers each fail-closed case above.

@@ -1,7 +1,7 @@
 // zh-TW (Taiwanese client): reviewed mappings and locally validated POE2DB pairs first; otherwise the
 // bundled EE2 cmn-Hant texts, like French and Spanish (base name, then stat text + tier). Fails closed.
 import confirmed from "../data/zh-tw-confirmed.json";
-import { classLabel, statKey, zhTwStatKey } from "./french";
+import { classLabel, statKey, statValues, zhTwStatKey } from "./french";
 import { affixSlots, type ParsedItem, type ParsedMod } from "./parser";
 import { canSpawn, modPool, type ModData, type ModDef } from "./possible-mods";
 import { activeLocalCatalog } from "../zh-tw-craft-local";
@@ -118,7 +118,8 @@ function identifyMods(item: ParsedItem, data: ModData, catalog: ZhTwCatalog, res
 
 export function resolveZhTw(item: ParsedItem, data: ModData, catalog: ZhTwCatalog = activeLocalCatalog(data) ?? confirmed): ParsedItem {
   const resolved = identifyBase(item, data, catalog);
-  if (!resolved) return resolveZhTwEe2(item, data);
+  // A base the reviewed/local data knows but could not verify (class, tags, version): no EE2 second guess.
+  if (!resolved) return catalogIndex(catalog).bases.has((item.baseLabel ?? item.baseType).normalize("NFC")) ? item : resolveZhTwEe2(item, data);
   item.zhTwSource = "poe2db";
   const { record } = resolved;
   item.baseLabel ??= item.baseType;
@@ -162,7 +163,7 @@ export function verifiedZhTwMods(item: ParsedItem, data: ModData, catalog: ZhTwC
  * name the label ends with: Taiwanese magic names are prefix + suffix + base, joined (乳白色的喜悅之紅玉戒指). */
 function ee2Base(label: string, rarity: string, data: ModData): string | undefined {
   const names = data.zhTW?.bases ?? {};
-  const english = (name: string) => names[name] in data.bases ? names[name] : undefined;
+  const english = (name: string) => Object.prototype.hasOwnProperty.call(names, name) && Object.prototype.hasOwnProperty.call(data.bases, names[name]) ? names[name] : undefined;
   if (english(label)) return english(label);
   if (rarity !== "Magic") return undefined;
   let best: string | undefined;
@@ -170,20 +171,27 @@ function ee2Base(label: string, rarity: string, data: ModData): string | undefin
   return best && english(best);
 }
 
-/** The modifier definition of a copied prefix/suffix: stat texts to English keys, then the tier in its family. */
+/** Roll ranges (or fixed values) of a text, sign-free and sorted: "+121(120-139)" and "+(120-139)" both give "120-139". */
+const rolls = (text: string) => statValues(text)
+  .map((value) => (value.match(/\(([^)]*)\)/)?.[1] ?? value).replace(/[+\s]/g, "").replace(/[–—]/g, "-")).sort();
+
+/** The modifier definition of a copied prefix/suffix: stat texts to English keys, then the copied tier
+ * in its family (same type), checked against the copied roll ranges. Crafted/desecrated: not supported yet. */
 function ee2Mod(mod: ParsedMod, item: ParsedItem, baseName: string, data: ModData): ModDef | undefined {
   const zh = data.zhTW;
-  if (!zh || (mod.kind !== "prefix" && mod.kind !== "suffix") || !mod.tier || !mod.lines.length) return undefined;
-  const keys = mod.lines.map((line) => zh.toEnglish[zhTwStatKey(line)]);
+  if (!zh || (mod.kind !== "prefix" && mod.kind !== "suffix") || mod.qualifier || !mod.tier || !mod.lines.length) return undefined;
+  const keys = mod.lines.map((line) => { const key = zhTwStatKey(line); return Object.prototype.hasOwnProperty.call(zh.toEnglish, key) ? zh.toEnglish[key] : undefined; });
   if (keys.some((key) => !key)) return undefined;
-  const base = data.bases[baseName];
-  const pool = mod.qualifier === "Desecrated" ? data.desecrated.filter((def) => canSpawn(def, base)) : modPool(baseName, data);
+  const pool = modPool(baseName, data);
   const wanted = keys.join("\n");
-  const family = pool.filter((def) => def.kind === mod.kind && def.text.split("\n").map(statKey).join("\n") === wanted)
-    .sort((a, b) => b.level - a.level);
+  const sameText = (def: ModDef) => def.kind === mod.kind && def.text.split("\n").map(statKey).join("\n") === wanted;
+  const types = new Set(pool.filter(sameText).map((def) => def.type));
+  if (types.size !== 1) return undefined;
+  const family = pool.filter((def) => def.kind === mod.kind && types.has(def.type)).sort((a, b) => b.level - a.level);
   const def = family[mod.tier - 1];
-  // Two definitions at the tier's level, or above the item level: not a reading we can trust.
-  if (!def || family.filter((other) => other.level === def.level).length !== 1 || (item.itemLevel ?? 0) < def.level) return undefined;
+  // Another text at that tier, two definitions at its level, above the item level or other rolls: not a reading we trust.
+  if (!def || !sameText(def) || family.filter((other) => other.level === def.level).length !== 1 ||
+      (item.itemLevel ?? 0) < def.level || rolls(mod.lines.join("\n")).join() !== rolls(def.text).join()) return undefined;
   return def;
 }
 
@@ -212,10 +220,14 @@ export function verifiedZhTwEe2Mods(item: ParsedItem, data: ModData): Map<Parsed
       ee2Base(item.baseLabel.normalize("NFC"), item.rarity, data) !== item.baseType) return undefined;
   const explicit = new Map<ParsedMod, ModDef>();
   const groups = new Set<string>();
+  const ids = new Set<string>();
   for (const mod of item.mods) {
-    if (mod.kind !== "prefix" && mod.kind !== "suffix") continue;
+    // Implicits are shown, not predicted from; any other block (unknown header, unique text) stops the prediction.
+    if (mod.kind === "implicit") continue;
+    if (mod.kind !== "prefix" && mod.kind !== "suffix") return undefined;
     const def = ee2Mod(mod, item, item.baseType, data);
-    if (!def || def.id !== mod.canonicalId || def.groups.some((group) => groups.has(group))) return undefined;
+    if (!def || def.id !== mod.canonicalId || ids.has(def.id) || def.groups.some((group) => groups.has(group))) return undefined;
+    ids.add(def.id);
     def.groups.forEach((group) => groups.add(group));
     explicit.set(mod, def);
   }

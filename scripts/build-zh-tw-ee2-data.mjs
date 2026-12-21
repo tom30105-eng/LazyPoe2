@@ -25,11 +25,18 @@ async function load(name) {
 export async function loadZhTw(data) {
   const [items, stats] = await Promise.all([load("items.ndjson"), load("stats.ndjson")]);
   const bases = {}, names = {}, toEnglish = {}, toFrench = {};
+  const shared = new Set();
   for (const it of items) {
     if (it.namespace !== "ITEM" || !it.refName || !it.name) continue;
-    if (it.refName in data.bases) bases[it.name.normalize("NFC")] = it.refName;
-    names[it.refName] = it.name.normalize("NFC");
+    const name = it.name.normalize("NFC");
+    if (Object.hasOwn(data.bases, it.refName)) {
+      // One Chinese name for two English bases (e.g. 緊繃十字弓): keep neither.
+      if (Object.hasOwn(bases, name) && bases[name] !== it.refName) shared.add(name);
+      bases[name] = it.refName;
+    }
+    names[it.refName] ??= name;
   }
+  for (const name of shared) delete bases[name];
   // English stat keys of everything the app reads from items (one line each).
   // Equipment ("item" domain) first: a map/tablet or jewel variant of the same text never wins over it.
   const used = new Set(), equipmentUsed = new Set();

@@ -1330,7 +1330,7 @@ export const gameName = (english: string) => {
       const translated = local.displayNames.get(english);
       if (translated) return translated;
     }
-    const ee2 = modData.zhTW?.names[english];
+    const ee2 = modData.zhTW && Object.prototype.hasOwnProperty.call(modData.zhTW.names, english) ? modData.zhTW.names[english] : undefined;
     if (ee2) return ee2;
     const provisional = provisionalName(english, modData);
     return provisional ? `${provisional}〔未查證〕` : `${english}〔英文原文〕`;
@@ -1348,8 +1348,8 @@ export function modText(english: string): string {
     const local = localCraft.value;
     return english.split("\n").map((line) => (local?.catalog.repoeVersion === modData.version ? local.displayStats.get(line) : undefined) ?? (zhStats[statKey(line)]
       ? frenchModText(line, { bases: {}, names: {}, toEnglish: {}, toFrench: zhStats })
-      : modData.zhTW?.toFrench[statKey(line)]
-        ? frenchModText(line, modData.zhTW).replace(/\+\+/g, "+")
+      : modData.zhTW && Object.prototype.hasOwnProperty.call(modData.zhTW.toFrench, statKey(line))
+        ? frenchModText(line, modData.zhTW).replace(/\+([+-])/g, "$1")
         : `${line}〔英文原文〕`)).join("\n");
   }
   return language.value === "en" ? english : frenchModText(english, language.value === "es" ? modData.es : modData.fr);
