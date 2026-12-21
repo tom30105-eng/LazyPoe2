@@ -192,3 +192,27 @@ describe("elemental DPS: the total, then each element", () => {
     expect(compareEffects(a, plain, modData).map(r => r.line)).toEqual(["Adds 10 to 20 Chaos Damage"]);
   });
 });
+
+import twComplete from "./fixtures/synthetic-zh-tw-complete-quiver.txt?raw";
+import twSimple from "./fixtures/synthetic-zh-tw-simple-quiver.txt?raw";
+import enComplete from "./fixtures/synthetic-en-complete-quiver.txt?raw";
+import { compareSupported } from "./compare-effects";
+
+describe("zh-TW gear comparison", () => {
+  // Chinese damage, defence and resistance lines are not normalised: a missing value must not read as zero.
+  const tw = readItem(twComplete)!;
+  const twUnverified = readItem(twSimple)!;
+  const en = readItem(enComplete)!;
+  it("is unavailable when either side is a Traditional Chinese copy", () => {
+    expect(tw.language).toBe("zh-TW");
+    for (const [a, b] of [[en, tw], [tw, en], [tw, tw], [en, twUnverified], [twUnverified, en]]) {
+      expect(compareSupported(a, b)).toBe(false);
+      expect(compareTotals(a, b, modData)).toEqual([]);
+      expect(compareEffects(a, b, modData)).toEqual([]);
+    }
+  });
+  it("keeps English comparisons", () => {
+    expect(compareSupported(en, en)).toBe(true);
+    expect(compareTotals(item(["+20% to Fire Resistance"]), item(["+10% to Cold Resistance"]), modData).map(r => r.id)).toContain("fire");
+  });
+});

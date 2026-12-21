@@ -3,8 +3,9 @@ import GameTerms from "./GameTerms.vue";
 import UtilityCrafts from "./UtilityCrafts.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { provisionalGear } from "../zh-tw-local";
-import { modData, readItem } from "../mod-data";
-import { compareEffects, compareTotals, groupEffects } from "../item/compare-effects";
+import { localCraft } from "../zh-tw-craft-local";
+import { modData, modDataVersion, readItem } from "../mod-data";
+import { compareEffects, compareSupported, compareTotals, groupEffects } from "../item/compare-effects";
 import { gameName, itemModText, language, t } from "../i18n";
 import type { ItemSection } from "../settings";
 import { chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
@@ -129,9 +130,11 @@ const mine = computed(() => {
 });
 /** Passives the item allocates, its own or anointed, outside the modifiers. */
 const allocated = computed(() => [...(props.item.allocations ?? []), ...props.item.enchants.filter((l) => l.startsWith("Allocates "))]);
+/** A zh-TW side (this item or the saved one): no comparison rather than missing values shown as zero. */
+const compareBlocked = computed(() => !!mine.value && !compareSupported(props.item, mine.value));
 const effectRows = computed(() => mine.value ? compareEffects(props.item, mine.value, modData) : []);
 const effectGroups = computed(() => groupEffects(effectRows.value));
-const mineScore = computed(() => (mine.value && score.value && props.rules ? itemScore(mine.value, modData, props.rules) : undefined));
+const mineScore = computed(() => (mine.value && !compareBlocked.value && score.value && props.rules ? itemScore(mine.value, modData, props.rules) : undefined));
 /** Weapon, defence and total values of both items, side by side (the price check's rows). */
 const compareRows = computed(() => (mine.value ? compareTotals(props.item, mine.value, modData) : []));
 /** The compare shortcut: the first saved slot's comparison, or the notice that none is saved. */
@@ -248,6 +251,8 @@ const relic = computed(() => isRelic(props.item, data));
 const possible = computed(() => (relic.value ? undefined : possibleMods(props.item, data)));
 const zhTwPreview = computed(() => provisionalGear(props.item, data));
 const unresolvedZhTw = computed(() => props.item.language === "zh-TW" && !possible.value);
+/** The imported zh-TW craft data was built for other mod data (e.g. after a mod-data update): its mappings are off. */
+const staleZhTwCraft = computed(() => props.item.language === "zh-TW" && !!localCraft.value && localCraft.value.catalog.repoeVersion !== modDataVersion.version);
 // The initial zh-TW slice verifies affix identity and the base pool, not currency-specific simulations.
 const currencyEnabled = computed(() => props.item.language !== "zh-TW");
 
@@ -763,6 +768,9 @@ onUnmounted(() => headObserver.disconnect());
         <span>{{ t("This item") }}</span>
         <span>{{ t("Mine: {name}", { name: mine.name || mine.baseType }) }}</span>
       </p>
+      <p v-if="compareBlocked" class="warn">{{ language === "zh-TW"
+        ? "繁中裝備的傷害、防禦與抗性數值尚未完整解析，暫不提供裝備比較，以免把未讀到的數值當成 0。詞綴池等其他功能不受影響。"
+        : "Comparison with Traditional Chinese gear is not available yet: its damage, defence and resistance values are not fully read, and missing values must not show as zero." }}</p>
       <p v-if="score && mineScore" class="compare-row score-row">
         <span class="label">{{ t("Gear score") }}</span>
         <b>{{ score.total }}</b><b>{{ mineScore.total }}</b>
@@ -781,7 +789,7 @@ onUnmounted(() => headObserver.disconnect());
         </p>
       </section>
       <p v-if="effectRows.length" class="manual">{{ t("Changes show This item − Mine, not whether an effect is better. No character DPS or recovery is inferred.") }}</p>
-      <p v-if="!compareRows.length && !effectRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
+      <p v-if="!compareBlocked && !compareRows.length && !effectRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
       <p class="manual">{{ t(MANUAL) }}</p>
     </div>
     <p v-if="dps && !hidden.includes('dps')" class="dps" :title="dpsTitle">
@@ -798,7 +806,9 @@ onUnmounted(() => headObserver.disconnect());
     </p>
     <p v-else-if="unresolvedZhTw" class="warn">{{ item.corrupted || item.sanctified || item.mirrored
       ? (language === "zh-TW" ? "這件物品無法修改。" : "This item cannot be modified.")
-      : (language === "zh-TW" ? "尚無法確認這件物品的所有詞綴，暫停工藝預測。" : "Some modifiers could not be verified. Crafting predictions are unavailable.") }}</p>
+      : staleZhTwCraft
+        ? (language === "zh-TW" ? "已匯入的繁中工藝資料與目前遊戲資料版本不符，已停用。請到「選項 → 語言與視窗 → 繁中裝備資料」重新匯入相符版本。" : "The imported Traditional Chinese craft data is for another mod data version and is disabled. Import a matching file in Options → Language and window.")
+        : (language === "zh-TW" ? "尚無法確認這件物品的所有詞綴，暫停工藝預測。" : "Some modifiers could not be verified. Crafting predictions are unavailable.") }}</p>
     <p v-else-if="isSimpleCopy(item)" class="warn">{{ t("Simple copy: affix types and tiers are missing.") }}</p>
     <p v-else-if="relic" class="info">{{ t("Crafting isn't shown for relics.") }}</p>
     <p v-else-if="!possible" class="warn">{{ t("Unknown base type: possible mods unavailable.") }}</p>

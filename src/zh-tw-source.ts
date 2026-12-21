@@ -229,5 +229,5 @@ export async function validateSource(input: LocalSource, data: ModData, confirme
     });
     if (i === rolls.length) add(displayStats, line.en, translated);
   }
-  return { catalog: { ...confirmed, bases, affixes, implicit }, counts, displayNames, displayStats };
+  return { catalog: { ...confirmed, bases, affixes, implicit }, counts, displayNames, displayStats, observedOn: input.observedOn };
 }
