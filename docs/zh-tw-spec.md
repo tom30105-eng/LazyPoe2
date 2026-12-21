@@ -1,6 +1,6 @@
 # LazyPoe2 繁體中文化｜ZH-01
 
-Status: Bootstrap / source audit. Runtime implementation not ready.  
+Status: Source audit recorded. Runtime implementation blocked on source verification. See [ZH-01 來源稽核](zh-tw-source-audit.md).
 Upstream base: 33445ef48063e2b831793470d0068c9de03eab15.  
 Requirement authority: project owner; [Notion project](https://app.notion.com/p/43d2fd151fb781e68676d3ee4ff6db46).
 Governance: PERSONAL; CORE@2.1; M10@1.1; M20@1.1; M40@1.3; M60@2.6; M70@1.1.
