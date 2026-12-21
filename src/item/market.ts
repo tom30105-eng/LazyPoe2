@@ -10,7 +10,7 @@ const EXCHANGE_SITE = "https://www.pathofexile.com/trade2/exchange/poe2";
  * or the exchange knows); undefined for equipment and anything else.
  */
 export function marketName(item: ParsedItem, data: ModData, prices: Record<string, number> = {}): string | undefined {
-  if(item.gem)return undefined; // Named gems use level/quality item searches, not currency exchange.
+  if(item.language === "zh-TW" || item.gem)return undefined; // Named gems use level/quality item searches, not currency exchange.
   if (item.mods.length || ["Magic", "Rare", "Unique"].includes(item.rarity)) return undefined;
   const names = [item.name, item.baseType].filter((n): n is string => !!n);
   return names.find((n) => n in prices || !!data.exchange?.[n]);

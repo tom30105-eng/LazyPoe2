@@ -7,6 +7,7 @@ import bundled from "./data/mod-data.json";
 import { clearModCaches, type ModData } from "./item/possible-mods";
 import { parseItem, type ParsedItem } from "./item/parser";
 import { resolveFrench } from "./item/french";
+import { resolveZhTw } from "./item/zh-tw";
 import { logMessage } from "./updates";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/andyanthoine/LazyPoe2/main/src/data/mod-data.json";
@@ -111,8 +112,8 @@ export async function refreshModData(): Promise<void> {
   }
 }
 
-/** Parses copied item text (English or French game client) against the data in use. */
+/** Parses copied item text against the data in use. */
 export function readItem(text: string): ParsedItem | null {
   const item = parseItem(text);
-  return item && resolveFrench(item, modData);
+  return item && (item.language === "zh-TW" ? resolveZhTw(item, modData) : resolveFrench(item, modData));
 }

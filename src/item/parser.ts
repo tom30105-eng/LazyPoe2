@@ -1,4 +1,4 @@
-// Parser for the text Path of Exile 2 puts on the clipboard, in English, French or Spanish.
+// Parser for the text Path of Exile 2 puts on the clipboard, in English, French, Spanish or Traditional Chinese.
 // Supports the advanced copy (Ctrl+Alt+C), which annotates each modifier
 // with its affix type, name, tier and tags. A French item keeps its French texts
 // for display; french.ts then finds its English base and mod names.
@@ -12,6 +12,10 @@ export interface ParsedMod {
   kind: ModKind;
   /** Extra words before "Prefix/Suffix Modifier", e.g. "Desecrated". */
   qualifier?: string;
+  /** Canonical identity when verified against bundled data. */
+  canonicalId?: string;
+  /** Copied affix name when resolved to a canonical name. */
+  nameLabel?: string;
   /** Affix name, e.g. "Minstrel's". */
   name?: string;
   tier?: number;
@@ -20,7 +24,7 @@ export interface ParsedMod {
   lines: string[];
 }
 
-export type GameLanguage = "en" | "fr" | "es";
+export type GameLanguage = "en" | "fr" | "es" | "zh-TW";
 
 export interface Defences {
   armour?: number;
@@ -94,15 +98,22 @@ interface Labels {
   itemClass: RegExp;
   rarity: RegExp;
   itemLevel: RegExp;
-  quality: RegExp;
+  quality?: RegExp;
   corrupted: string;
-  sanctified: string;
-  mirrored: string;
-  unidentified: string;
+  sanctified?: string;
+  mirrored?: string;
+  unidentified?: string;
   rarities: Record<string, string>;
 }
 
 const LABELS: Record<GameLanguage, Labels> = {
+  "zh-TW": {
+    itemClass: /^物品種類[:：] *(\S.*)$/,
+    rarity: /^稀有度[:：] *(\S.*)$/,
+    itemLevel: /^物品等級[:：] *(\d+)$/,
+    corrupted: "已汙染",
+    rarities: { 普通: "Normal", 魔法: "Magic", 稀有: "Rare", 傳奇: "Unique" },
+  },
   en: {
     itemClass: /^Item Class: (.+)$/,
     rarity: /^Rarity: (.+)$/,
@@ -186,6 +197,13 @@ export function parseItem(text: string): ParsedItem | null {
   const rarityText = find(labels.rarity);
   if (!itemClass || !rarityText) return null;
   const rarity = labels.rarities[rarityText] ?? rarityText;
+  if (language === "zh-TW") {
+    const levels = sections.slice(1).flat().filter((line) => /^物品等級[:：]/.test(line));
+    if (!Object.prototype.hasOwnProperty.call(labels.rarities, rarityText) ||
+        header.filter((line) => labels.itemClass.test(line)).length !== 1 ||
+        header.filter((line) => labels.rarity.test(line)).length !== 1 ||
+        levels.length > 1 || levels.some((line) => !labels.itemLevel.test(line))) return null;
+  }
 
   const nameLines = header.filter((l) => !labels.itemClass.test(l) && !labels.rarity.test(l));
   const item: ParsedItem = {
@@ -206,7 +224,8 @@ export function parseItem(text: string): ParsedItem | null {
   if(item.gem?.kind==="skill" && kalguuran.skills.includes(item.baseType)) item.gem.kalguuran=true;
 
   for (const section of sections.slice(1)) {
-    parseSection(section, item, labels);
+    if (language === "zh-TW") parseZhTwSection(section, item, labels);
+    else parseSection(section, item, labels);
   }
   // The properties section comes first, before any modifier.
   if (sections[1] && !sections[1].some((l) => /^\{ /.test(l))) item.properties = [...sections[1]];
@@ -218,6 +237,54 @@ export function parseItem(text: string): ParsedItem | null {
     }
   }
   return item;
+}
+
+// Syntax observed in public clipboard reports; a recognised header alone is not a mod identity.
+const ZH_TW_MOD_HEADER =
+  /^\{ *(前綴|後綴|固定詞綴|傳奇詞綴)(?: +"([^"]+)")? *(?:\(階層[:：] *([1-9]\d*)\))?(?: +[—–-] +(.+?))? *\}$/;
+const ZH_TW_MOD_KINDS: Record<string, ModKind> = {
+  前綴: "prefix", 後綴: "suffix", 固定詞綴: "implicit", 傳奇詞綴: "unique",
+};
+
+function parseZhTwSection(section: string[], item: ParsedItem, labels: Labels): void {
+  let mod: ParsedMod | undefined;
+  for (const line of section) {
+    // Unknown brace headers also open a new block. Their lines must never become part
+    // of the previous (possibly verified) modifier.
+    if (line.startsWith("{")) {
+      const header = ZH_TW_MOD_HEADER.exec(line);
+      if (header) {
+        const [, kind, name, tier, tags] = header;
+        item.isAdvancedCopy = true;
+        mod = {
+          kind: ZH_TW_MOD_KINDS[kind],
+          name,
+          tier: tier ? Number(tier) : undefined,
+          tags: tags?.split(/[,，] */).map((tag) => tag.trim()) ?? [],
+          lines: [],
+        };
+      } else {
+        mod = { kind: "other", tags: [], lines: [line] };
+      }
+      item.mods.push(mod);
+      continue;
+    }
+
+    const level = labels.itemLevel.exec(line);
+    if (level) {
+      item.itemLevel = Number(level[1]);
+      mod = undefined;
+    } else if (line === labels.corrupted) {
+      item.corrupted = true;
+      mod = undefined;
+    } else if (mod) {
+      mod.lines.push(line);
+    } else if (!/^需求[:：] */.test(line)) {
+      // Plain copy can contain aggregate stats. Keep the lines without guessing affix identities.
+      mod = { kind: "other", tags: [], lines: [line] };
+      item.mods.push(mod);
+    }
+  }
 }
 
 function parseSection(section: string[], item: ParsedItem, labels: Labels): void {
@@ -240,7 +307,7 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (required) item.requiredLevel = Number(required[1]);
     const stack = /^(?:Stack Size|Taille de la pile|Taille de pile)\s*:\s*([\d\s.,\u00a0]+)\//.exec(line);
     if (stack) item.stackSize = Number(stack[1].replace(/[\s.,\u00a0]/g, ""));
-    const quality = labels.quality.exec(line);
+    const quality = labels.quality?.exec(line);
     if (quality) item.quality = Number(quality[1]);
     const catalyst = /^(?:Quality|Qualit[ée])\s*\(([^)]+)\)\s*:\s*\+(\d+)%/.exec(line);
     if (catalyst) { item.qualityType = catalyst[1]; item.quality = Number(catalyst[2]); }
@@ -249,7 +316,7 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (line === labels.corrupted) item.corrupted = true;
     if (line === labels.sanctified) item.sanctified = true;
     if (line === labels.mirrored) item.mirrored = true;
-    if (line === labels.unidentified || line.startsWith(`${labels.unidentified} (`)) {
+    if (labels.unidentified && (line === labels.unidentified || line.startsWith(`${labels.unidentified} (`))) {
       item.unidentified = true;
       const tier = /\((?:Tier|Palier|Rang|Grado) ?:? ?(\d+)\)$/.exec(line);
       if (tier) item.unidentifiedTier = Number(tier[1]);

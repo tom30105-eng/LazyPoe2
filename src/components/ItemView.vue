@@ -245,6 +245,9 @@ const modText = (english: string) => itemModText(english, props.item.language);
 /** Relics (Trial of the Sekhemas): no crafting, possible mods or gear comparison here. */
 const relic = computed(() => isRelic(props.item, data));
 const possible = computed(() => (relic.value ? undefined : possibleMods(props.item, data)));
+const unresolvedZhTw = computed(() => props.item.language === "zh-TW" && !possible.value);
+// The initial zh-TW slice verifies affix identity and the base pool, not currency-specific simulations.
+const currencyEnabled = computed(() => props.item.language !== "zh-TW");
 
 const corruptions = computed(() => (possible.value ? corruptionFamilies(possible.value.baseName, data) : []));
 const desecrated = computed(() => desecratedMods(props.item, data));
@@ -292,7 +295,7 @@ const gradeOf = (id: CurrencyId): Grade => {
 };
 /** Ticked currencies, in the bar's order, with what each can add (the bar may be closed). */
 const picked = computed(() =>
-  possible.value
+  currencyEnabled.value && possible.value
     ? AVAILABLE_CURRENCIES.filter((c) => selected.value.includes(c.id)).map((c) => ({
         currency: c,
         grade: gradeOf(c.id),
@@ -309,7 +312,7 @@ const currencyErrors = computed(() =>
   Object.fromEntries(
     AVAILABLE_CURRENCIES.map((c) => [
       c.id,
-      possible.value ? applyCurrency(props.item, possible.value, c.id, defaultGrade(c), baseContext.value).error : relic.value ? RELIC_NOTE : "Unknown base type.",
+      currencyEnabled.value && possible.value ? applyCurrency(props.item, possible.value, c.id, defaultGrade(c), baseContext.value).error : relic.value ? RELIC_NOTE : "Unknown base type.",
     ]),
   ),
 );
@@ -334,7 +337,7 @@ watch(
  */
 const noneApplies = computed(
   () =>
-    !picked.value.some((p) => !p.outcome.error) &&
+    currencyEnabled.value && !picked.value.some((p) => !p.outcome.error) &&
     (selected.value.length > 0 || (!touched.value && props.defaultCurrencies.length > 0)),
 );
 /**
@@ -698,7 +701,7 @@ onUnmounted(() => headObserver.disconnect());
     <p class="meta">
       <span v-if="item.rarity === 'Magic' && baseName !== item.baseType">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
       <span v-else-if="item.baseLabel && item.rarity === 'Magic'">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
-      {{ item.language === "fr" || language === "fr" ? (item.itemClassLabel ?? item.itemClass) : item.itemClass
+      {{ item.language === "zh-TW" || item.language === "fr" || language === "fr" ? (item.itemClassLabel ?? item.itemClass) : item.itemClass
       }}<span v-if="defenceType"> ({{ defenceType }})</span> · {{ t(item.rarity) }}
       <span v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</span>
       <span v-if="item.corrupted" class="warn"> · {{ t("Corrupted") }}</span>
@@ -789,6 +792,7 @@ onUnmounted(() => headObserver.disconnect());
     <p v-if="item.unidentified && item.rarity !== 'Normal'" class="warn">
       {{ t("Unidentified: its modifiers stay hidden until you identify it, so the free slots below aren't real.") }}
     </p>
+    <p v-else-if="unresolvedZhTw" class="warn">尚無法確認這件物品的所有詞綴，暫停工藝預測。</p>
     <p v-else-if="isSimpleCopy(item)" class="warn">{{ t("Simple copy: affix types and tiers are missing.") }}</p>
     <p v-else-if="relic" class="info">{{ t("Crafting isn't shown for relics.") }}</p>
     <p v-else-if="!possible" class="warn">{{ t("Unknown base type: possible mods unavailable.") }}</p>
@@ -854,10 +858,20 @@ onUnmounted(() => headObserver.disconnect());
       <p v-if="!p.outcome.error && p.outcome.info" class="info">{{ t(p.outcome.info) }}</p>
     </div>
 
-    <UtilityCrafts v-if="props.currencyBar && !relic" :item="item" :item-class="itemClass" :base-name="possible?.baseName" :units="props.priceUnits" />
+    <UtilityCrafts v-if="props.currencyBar && !relic && currencyEnabled" :item="item" :item-class="itemClass" :base-name="possible?.baseName" :units="props.priceUnits" />
+
+    <ul v-if="unresolvedZhTw && item.mods.length" class="current">
+      <li v-for="(mod, index) in item.mods" :key="index">
+        <span v-if="mod.tier !== undefined" class="tier">T{{ mod.tier }}</span>
+        <span class="mod-lines">
+          <span v-if="mod.nameLabel ?? mod.name">{{ mod.nameLabel ?? mod.name }}</span>
+          <span v-for="(line, lineIndex) in mod.lines" :key="lineIndex">{{ line }}</span>
+        </span>
+      </li>
+    </ul>
 
     <!-- A unique has no prefixes or suffixes to craft: its own modifiers instead. -->
-    <div v-if="uniqueMods.length" class="group unique-mods">
+    <div v-if="!unresolvedZhTw && uniqueMods.length" class="group unique-mods">
       <h3>{{ t("Unique modifiers") }}</h3>
       <ul class="current">
         <li v-for="(mod, i) in uniqueMods" :key="i" :class="{ implicit: mod.kind === 'implicit' }">
@@ -865,7 +879,7 @@ onUnmounted(() => headObserver.disconnect());
         </li>
       </ul>
     </div>
-    <div v-else class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
+    <div v-else-if="!unresolvedZhTw" class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
     <div v-for="group in groups" :key="group.label" class="group">
       <h3>
         {{ t(group.label) }} {{ group.slot.used }}/{{ group.slot.max }}
@@ -993,7 +1007,7 @@ onUnmounted(() => headObserver.disconnect());
       {{ t("Data: {source} {version}.", { source: data.source, version: data.version }) }}
     </p>
   </section>
-  <aside v-if="currencyBar" class="currency-bar">
+  <aside v-if="currencyBar && currencyEnabled" class="currency-bar">
     <div v-for="(column, i) in barColumns" :key="i" class="bar-column">
     <button
       v-for="c in column"

@@ -1,4 +1,5 @@
 import type { FrenchData } from "./french";
+import { verifiedZhTwSuffix } from "./zh-tw";
 // Works out which modifiers can still roll in an item's free affix slots,
 // using the crafting rules: base tags, item level and mod groups.
 
@@ -189,7 +190,9 @@ export function isRelic(item: ParsedItem, data: ModData): boolean {
 
 /** Finds the base; magic item names wrap the base name with affix names. */
 export function findBaseName(item: ParsedItem, data: ModData): string | undefined {
+  if (item.language === "zh-TW" && !item.baseLabel) return undefined;
   if (data.bases[item.baseType]) return item.baseType;
+  if (item.language === "zh-TW") return undefined;
   let best: string | undefined;
   for (const name of Object.keys(data.bases)) {
     if (item.baseType.includes(name) && (!best || name.length > best.length)) best = name;
@@ -220,8 +223,12 @@ function familyTiers(sortedByLevelDesc: ModDef[], weight: WeightOf = noWeight): 
 export function currentModTiers(item: ParsedItem, data: ModData): (ModTier[] | undefined)[] {
   const baseName = findBaseName(item, data);
   const pool = baseName ? modPool(baseName, data) : [];
+  const zhTw = item.language === "zh-TW";
+  const verified = zhTw ? verifiedZhTwSuffix(data) : undefined;
   return item.mods.map((mod) => {
-    const def = pool.find((d) => d.kind === mod.kind && d.name === mod.name);
+    const def = pool.find((d) => zhTw
+      ? d === verified && d.id === mod.canonicalId
+      : d.kind === mod.kind && d.name === mod.name);
     if (!def) return undefined;
     const family = pool.filter((d) => d.kind === def.kind && d.type === def.type).sort((a, b) => b.level - a.level);
     return familyTiers(family, weightOf(baseName!, data));
@@ -243,7 +250,17 @@ export function baseTiers(baseName: string, data: ModData): { name: string; base
     .sort((a, b) => b.base.level - a.base.level);
 }
 
+/** The bounded zh-TW slice can predict only when every copied modifier is verified. */
+export function hasSupportedAffixes(item: ParsedItem, data: ModData): boolean {
+  if (item.language !== "zh-TW") return true;
+  const base = item.baseLabel ? data.bases[item.baseType] : undefined;
+  const suffix = verifiedZhTwSuffix(data);
+  return !!base && !!suffix && canSpawn(suffix, base) && item.isAdvancedCopy &&
+    item.mods.length === 1 && item.mods[0].canonicalId === suffix.id;
+}
+
 export function possibleMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
+  if (!hasSupportedAffixes(item, data)) return undefined;
   const baseName = findBaseName(item, data);
   if (!baseName) return undefined;
   return familiesFrom(item, baseName, modPool(baseName, data), takenGroups(item, modPool(baseName, data)), data);
@@ -255,6 +272,7 @@ const desecratedCache = new Map<string, ModDef[]>();
  * (Abyssal lords', "Lightless"), with the same rules (free groups, item level).
  */
 export function desecratedMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
+  if (!hasSupportedAffixes(item, data)) return undefined;
   const baseName = findBaseName(item, data);
   const base = baseName ? data.bases[baseName] : undefined;
   if (!baseName || !base) return undefined;
@@ -269,6 +287,7 @@ export function desecratedMods(item: ParsedItem, data: ModData): PossibleMods | 
 const bloodforgedCache = new Map<string, ModDef[]>();
 /** Bloodforged mods a Bloodmark can turn into on this item (reforging). */
 export function bloodforgedMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
+  if (!hasSupportedAffixes(item, data)) return undefined;
   const baseName = findBaseName(item, data);
   const base = baseName ? data.bases[baseName] : undefined;
   if (!baseName || !base) return undefined;

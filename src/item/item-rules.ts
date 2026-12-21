@@ -6,7 +6,7 @@
 
 import { classLabel } from "./french";
 import { t } from "../i18n";
-import { canSpawn, findBaseName, isRelic, type ModData, type ModDef } from "./possible-mods";
+import { canSpawn, findBaseName, hasSupportedAffixes, isRelic, type ModData, type ModDef } from "./possible-mods";
 import type { ParsedItem } from "./parser";
 
 export type RuleMode = "global" | "exceptions" | "perType";
@@ -160,7 +160,7 @@ const displayText = (text: string) => text.replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+
 /** The rule key of each of the item's modifiers, when its name is known (advanced copy). */
 export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[] {
   // The rules are about gear: a relic's "increased Movement Speed" isn't the boots' one.
-  if (isRelic(item, data)) return item.mods.map(() => undefined);
+  if (isRelic(item, data) || !hasSupportedAffixes(item, data)) return item.mods.map(() => undefined);
   const baseName = findBaseName(item, data);
   const base = baseName ? data.bases[baseName] : undefined;
   const pool = base ? data.mods.filter((d) => canSpawn(d, base)) : data.mods;

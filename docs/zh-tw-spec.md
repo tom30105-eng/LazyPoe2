@@ -32,6 +32,14 @@ Format evidence already collected by Codex: https://github.com/Hsiung-Shao/exile
 
 **Acceptance of this development slice**: synthetic positive and negative regression tests, existing EN/FR/ES unchanged, npm test/build, native checks where supported, exact HEAD evidence in PR. Ordinary clipboard with insufficient information must not be promoted to confident advanced affix identity. Full live-client verification, broader mappings, bulk data rights, Windows runtime, refresh preservation for actual bundled mappings, independent review and release gates remain required before claiming full support. Do not distribute new installer. No need to collect user samples until the actual live-client gate; if needed request one representative copy later, not a full data collection exercise.
 
+## ZH-01A implementation scope
+
+The synthetic fixtures are original and named `synthetic-*`. They verify the observed header syntax and numeric text in the Vue/TypeScript workflow. The Windows clipboard prefix recognizer has a regression assertion using the same advanced fixture.
+
+The supported mapping is limited to 聖禮箭袋 and the T2 串起之 suffix. POE2DB source and clipboard report evidence are listed above. RePoE [version 1.0.0.5.3 at commit `6e752dd`](https://github.com/repoe-fork/poe2/tree/6e752dda80a771424015c815def302642758bf30/data) corroborates `Metadata/Items/Quivers/FourQuiver3`, `ArrowPierceChance4`, and `base_chance_to_pierce_%` (21–23%, required ilvl 61). The existing bundled base, mod ID, family and stat text are used directly. This mapping stays in source code, outside the remote mod-data payload. Missing, conflicting or changed bundled definitions prevent suffix resolution.
+
+Unknown modifiers and ordinary copy text remain visible. An unresolved line blocks possible-mod predictions for that item. The verified synthetic suffix can drive canonical pool comparisons, while currency-specific simulations and trade search are disabled for this zh-TW slice. The quiver's inherent life-gain line remains unresolved. Complete Windows and live-game verification, data rights and review are still release gates.
+
 ## Subsequent milestones (not yet ready)
 1. Build source-verifiable mapping and clipboard/parser slice.
 2. Complete zh-TW UI and display mappings, including currency, essence, omen and modifier text; test missing translations and visual wrapping.
