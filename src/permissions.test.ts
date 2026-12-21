@@ -14,6 +14,7 @@ const FILES = import.meta.glob<string>(["./**/*.vue", "./**/*.ts", "!./**/*.test
 /** What each function of Tauri's packages needs. A new one must be added here. */
 const API: Record<string, string[]> = {
   invoke: [],
+  isTauri: [],
   getCurrentWindow: [],
   LogicalSize: [],
   PhysicalPosition: [],

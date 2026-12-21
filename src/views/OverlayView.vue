@@ -19,7 +19,7 @@ import { exchangeUrl, marketName } from "../item/market";
 import type { ParsedItem } from "../item/parser";
 import { canPriceCheck } from "../item/gem-trade";
 import { readItem } from "../mod-data";
-import { applyLanguage, t } from "../i18n";
+import { applyLanguage, language, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent } from "../events";
 import { applyStrikeRemoved, applyTextColors, changesBetween, getSettings, saveSettings, type Settings } from "../settings";
@@ -104,14 +104,14 @@ const supporter = ref(true);
 const refreshSupporter = async () => (supporter.value = await invoke<boolean>("supporter_status"));
 
 /** Unscaled width of the content: columns, plus the currency bar when open. */
-const contentWidth = () => COLUMN_WIDTH * columns.value + (currencyBar.value && !tradeMode.value ? CURRENCY_BAR_WIDTH : 0);
+const contentWidth = () => COLUMN_WIDTH * columns.value + (currencyBar.value && !tradeMode.value && item.value?.language !== "zh-TW" ? CURRENCY_BAR_WIDTH : 0);
 
 const savedScale = () => settings.value?.overlay.scale ?? 1;
 
 const panelStyle = computed(() => ({
   width: detached.value ? "100vw" : `${contentWidth() * zoom.value}px`,
   height: detached.value ? "100vh" : undefined,
-  fontSize: `${BASE_FONT_SIZE * zoom.value}px`,
+  fontSize: `${Math.max(language.value === "zh-TW" ? 12 : 0, BASE_FONT_SIZE * zoom.value)}px`,
   background: `rgba(20, 17, 14, ${settings.value?.overlay.opacity ?? 0.95})`,
   // Behind the sticky item name: nearly opaque, so what scrolls under it doesn't show through.
   "--panel-bg": `rgba(20, 17, 14, ${Math.max(settings.value?.overlay.opacity ?? 0.95, 0.97)})`,
@@ -619,7 +619,7 @@ async function searchTrade() {
     <span v-if="debugState.recording" class="recording" :title="t('Recording a problem')"></span>
     <div class="actions">
       <button
-        v-if="item && !tradeMode"
+        v-if="item && item.language !== 'zh-TW' && !tradeMode"
         class="icon currency-toggle"
         :class="{ active: currencyBar }"
         :title="t(currencyBar ? 'Hide currencies' : 'Currencies: see what each one can add')"
@@ -798,6 +798,7 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 }
 @keyframes blink { 50% { opacity: 0.25; } }
 .panel :deep(h2) { padding-right: 10.2rem; }
+:global(html[lang="zh-TW"]) .panel :deep(.item > .meta:first-of-type) { padding-inline-end: 7rem; }
 /* Buttons stay at the top right while the overlay scrolls: a zero-height sticky row, first in the panel. */
 .actions {
   position: sticky; top: -0.15rem; z-index: 3; height: 0;

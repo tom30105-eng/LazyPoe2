@@ -4,24 +4,34 @@ import { classLabel } from "./french";
 import { affixSlots, type ParsedItem, type ParsedMod } from "./parser";
 import { canSpawn, type ModData, type ModDef } from "./possible-mods";
 
-type Lines = typeof confirmed.affixes[number]["lines"];
-export type ZhTwCatalog = Pick<typeof confirmed, "repoeVersion" | "bases" | "implicit" | "affixes">;
+interface RollRange { min: number; max: number; integer: boolean }
+type ConfirmedLine = { statId: string; en: string; label: string } &
+  (RollRange | { rolls: RollRange[] });
+type Lines = ConfirmedLine[];
+export type ZhTwCatalog = Pick<typeof confirmed, "repoeVersion" | "bases"> & {
+  implicit: (Omit<typeof confirmed.implicit[number], "lines"> & { lines: Lines })[];
+  affixes: (Omit<typeof confirmed.affixes[number], "lines"> & { lines: Lines })[];
+};
 
 function unique<T>(matches: T[]): T | undefined {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+const numberSource = "[+-]?\\d+(?:\\.\\d+)?";
+const rollSource = `(${numberSource})(?:\\((${numberSource})-(${numberSource})\\))?`;
+
 function matchesLines(lines: string[], templates: Lines): boolean {
-  return lines.length === templates.length && templates.every(({ label, min, max, integer }, i) => {
-    const [before, after, extra] = label.split("#");
-    const line = lines[i].normalize("NFC");
-    if (after === undefined || extra !== undefined || !line.startsWith(before) || !line.endsWith(after)) return false;
-    const numeric = line.slice(before.length, line.length - after.length);
-    const match = /^([+-]?\d+(?:\.\d+)?)(?:\(([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)\))?$/.exec(numeric);
-    if (!match) return false;
-    const [, value, low, high] = match;
-    return Number(value) >= min && Number(value) <= max && (!integer || Number.isInteger(Number(value))) &&
-      (min === max && low === undefined || Number(low) === min && Number(high) === max);
+  return lines.length === templates.length && templates.every((template, i) => {
+    const parts = template.label.split("#");
+    const ranges = "rolls" in template ? template.rolls : [template];
+    if (parts.length !== ranges.length + 1 || parts.slice(1, -1).some((part) => !part)) return false;
+    const pattern = parts.map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(rollSource);
+    const match = new RegExp(`^${pattern}$`).exec(lines[i].normalize("NFC"));
+    return !!match && ranges.every(({ min, max, integer }, index) => {
+      const [value, low, high] = match.slice(index * 3 + 1, index * 3 + 4);
+      return Number(value) >= min && Number(value) <= max && (!integer || Number.isInteger(Number(value))) &&
+        (min === max && low === undefined || Number(low) === min && Number(high) === max);
+    });
   });
 }
 
@@ -95,8 +105,8 @@ export function resolveZhTw(item: ParsedItem, data: ModData, catalog: ZhTwCatalo
 
 /** Check against the current data, including items parsed before a remote refresh. */
 export function verifiedZhTwMods(item: ParsedItem, data: ModData, catalog: ZhTwCatalog = confirmed): Map<ParsedMod, ModDef> | undefined {
-  if (!item.isAdvancedCopy || !item.baseLabel || item.unidentified ||
-      !["Magic", "Rare"].includes(item.rarity) || !Number.isSafeInteger(item.itemLevel)) return undefined;
+  if (!item.isAdvancedCopy || !item.baseLabel || item.unidentified || item.corrupted || item.mirrored || item.sanctified ||
+      !["Normal", "Magic", "Rare"].includes(item.rarity) || !Number.isSafeInteger(item.itemLevel)) return undefined;
   const resolved = identifyBase(item, data, catalog);
   if (!resolved || (resolved.record.footer ? item.footer?.[0] !== resolved.record.footer : item.footer?.length)) return undefined;
   const matches = identifyMods(item, data, catalog, resolved);
@@ -112,6 +122,6 @@ export function verifiedZhTwMods(item: ParsedItem, data: ModData, catalog: ZhTwC
     explicit.set(item.mods[i], match.def);
   }
   const slots = affixSlots(item);
-  return explicit.size && resolved.record.implicitIds.every((id) => ids.has(id)) &&
+  return (explicit.size > 0 || item.rarity === "Normal") && resolved.record.implicitIds.every((id) => ids.has(id)) &&
     slots.prefixes.used <= slots.prefixes.max && slots.suffixes.used <= slots.suffixes.max ? explicit : undefined;
 }

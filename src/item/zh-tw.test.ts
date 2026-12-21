@@ -120,6 +120,7 @@ describe("zh-TW clipboard", () => {
 describe("zh-TW prediction coverage", () => {
   it.each([
     advanced,
+    complete + "--------\n已汙染\n",
     complete.replace("2(2-3)生命", "4(2-3)生命"),
     complete.replace("2(2-3)生命", "2.5(2-3)生命"),
     complete.replace("{ 固定詞綴", "{ 未知固定詞綴"),
@@ -130,6 +131,14 @@ describe("zh-TW prediction coverage", () => {
   ])("blocks missing, unfamiliar or malformed blocks", (text) => {
     const item = readItem(text)!;
     expect(possibleMods(item, modData)).toBeUndefined();
+  });
+
+  it("uses the verified inherent modifier of an advanced normal copy without adding an affix", () => {
+    const normal = readItem(complete
+      .replace("稀有度: 魔法\n聖禮箭袋 串起之", "稀有度: 普通\n聖禮箭袋")
+      .replace(/\{ 後綴[^\n]*\n[^\n]*\n--------\n/, ""))!;
+    expect(normal.mods.map(({ canonicalId }) => canonicalId)).toEqual(["QuiverImplicitLifeGainPerTarget1"]);
+    expect(possibleMods(normal, modData)).toBeDefined();
   });
 
   it("does not accept a matching implicit after the live base binding changes", () => {
@@ -149,7 +158,8 @@ describe("zh-TW prediction coverage", () => {
       id: "SyntheticHybridPrefix", name: "Synthetic Hybrid", kind: "prefix",
       family: "SyntheticHybrid", groups: ["SyntheticHybrid"], label: "測試複合", tier: 1, level: 40,
       lines: [
-        { statId: "synthetic_first", en: "Gain (2-4) Test A", label: "測試甲+#", min: 2, max: 4, integer: true },
+        { statId: "synthetic_first", en: "Gain (2-4) to (5-7) Test A", label: "測試甲+#至+#",
+          rolls: [{ min: 2, max: 4, integer: true }, { min: 5, max: 7, integer: true }] },
         { statId: "synthetic_second", en: "Gain (4-6) Test B", label: "測試乙+#", min: 4, max: 6, integer: true },
       ],
     };
@@ -161,7 +171,7 @@ describe("zh-TW prediction coverage", () => {
       spawn: modData.mods.find(({ id }) => id === "ArrowPierceChance4")!.spawn,
       groups: ["SyntheticHybrid"],
     }] };
-    const text = complete.replace('{ 後綴', '{ 前綴 "測試複合"(階層：1) }\n測試甲+3(2-4)\n測試乙+5(4-6)\n--------\n{ 後綴');
+    const text = complete.replace('{ 後綴', '{ 前綴 "測試複合"(階層：1) }\n測試甲+3(2-4)至+6(5-7)\n測試乙+5(4-6)\n--------\n{ 後綴');
     const item = resolveZhTw(parseItem(text)!, data, catalog);
     expect([...verifiedZhTwMods(item, data, catalog)!.values()].map(({ id }) => id)).toEqual([
       "SyntheticHybridPrefix", "ArrowPierceChance4",
@@ -170,5 +180,7 @@ describe("zh-TW prediction coverage", () => {
     expect(verifiedZhTwMods(item, data, duplicate)).toBeUndefined();
     const incomplete = resolveZhTw(parseItem(text.replace("測試乙+5(4-6)\n", ""))!, data, catalog);
     expect(verifiedZhTwMods(incomplete, data, catalog)).toBeUndefined();
+    const invalidRoll = resolveZhTw(parseItem(text.replace("+6(5-7)", "+8(5-7)"))!, data, catalog);
+    expect(verifiedZhTwMods(invalidRoll, data, catalog)).toBeUndefined();
   });
 });

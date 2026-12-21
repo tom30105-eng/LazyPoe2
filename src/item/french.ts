@@ -91,7 +91,7 @@ export function resolveFrench(item: ParsedItem, data: ModData): ParsedItem {
 }
 
 /** Values of an English mod text ("+(80-89)", "48", "(1-4)"…), in order. */
-const values = (text: string) =>
+export const statValues = (text: string) =>
   text.match(/[+-]?\(?\d+(?:[.,]\d+)?(?:\s*[-–—]\s*[+-]?\d+(?:[.,]\d+)?)?\)?(?:\([^)]*\))?/g) ?? [];
 
 /** French version of an English mod text (each line), or the English text when unknown. */
@@ -102,7 +102,7 @@ export function frenchModText(text: string, fr: FrenchData | undefined): string 
     .map((line) => {
       const template = fr.toFrench[statKey(line)];
       if (!template) return line;
-      const v = values(line);
+      const v = statValues(line);
       let i = 0;
       return template.replace(/#/g, () => v[i++] ?? "#");
     })

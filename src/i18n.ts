@@ -1,20 +1,36 @@
-// Interface language: English (default), French or Spanish. Texts are written in English in the code;
+// Interface languages: English, French, Spanish and Traditional Chinese. Texts are written in English in the code;
 // t() gives their French (FR below) or Spanish (i18n-es.ts) version, and the English one when it is missing. Templates use {name} for values; texts built in code (currency
 // notes…) are matched against the templates, sentence by sentence.
 
 import { ref } from "vue";
 import { modData } from "./mod-data";
-import { frenchModText } from "./item/french";
+import { frenchModText, statKey } from "./item/french";
 import { ES } from "./i18n-es";
+import zhTW from "./data/ui-zh-tw.json";
+import zhTerms from "./data/terms-zh-tw.json";
+import zhConfirmed from "./data/zh-tw-confirmed.json";
+import { provisionalName } from "./zh-tw-local";
+import { isTauri } from "@tauri-apps/api/core";
 
-export type Language = "en" | "fr" | "es";
+export type Language = "en" | "fr" | "es" | "zh-TW";
 export type LanguageSetting = "auto" | Language;
 
 export const language = ref<Language>("en");
 
 /** "auto" never picks Spanish yet: a Spanish speaker has to proofread it first. */
+const previewLanguageKey = "lazypoe2.previewLanguage";
+const explicitLanguage = (value: unknown): value is Language =>
+  value === "en" || value === "fr" || value === "es" || value === "zh-TW";
+export function savePreviewLanguage(value: Language) {
+  localStorage.setItem(previewLanguageKey, value);
+  applyLanguage(value);
+}
 export function applyLanguage(setting: LanguageSetting | undefined) {
-  language.value = setting === "en" || setting === "fr" || setting === "es" ? setting : navigator.language.startsWith("fr") ? "fr" : "en";
+  let selected: unknown = setting;
+  if (!setting && !isTauri()) {
+    try { selected = localStorage.getItem(previewLanguageKey); } catch { /* Storage is optional in browser previews. */ }
+  }
+  language.value = explicitLanguage(selected) ? selected : navigator.language.startsWith("fr") ? "fr" : "en";
   document.documentElement.lang = language.value;
 }
 
@@ -1244,7 +1260,7 @@ const FR: Record<string, string> = {
   "Bucklers": "Bocles",
 };
 
-const DICTIONARIES: Record<Exclude<Language, "en">, Record<string, string>> = { fr: FR, es: ES };
+const DICTIONARIES: Record<Exclude<Language, "en">, Record<string, string>> = { fr: FR, es: ES, "zh-TW": zhTW };
 
 /** Templates with values, as regular expressions (built once): both dictionaries have the same keys. */
 const TEMPLATES = Object.keys(FR)
@@ -1275,7 +1291,7 @@ function matchSentence(sentence: string, texts: Record<string, string>): string 
     const m = re.exec(sentence);
     if (!m) continue;
     const vars = Object.fromEntries(names.map((n, i) => [n, texts[m[i + 1]] ?? m[i + 1]]));
-    return fill(texts[key] ?? key, vars);
+    if (texts[key]) return fill(texts[key], vars);
   }
   return undefined;
 }
@@ -1288,19 +1304,45 @@ function matchSentence(sentence: string, texts: Record<string, string>): string 
 export function t(english: string, vars?: Record<string, string | number>): string {
   if (language.value === "en") return vars ? fill(english, vars) : english;
   const texts = DICTIONARIES[language.value];
-  if (vars) return fill(texts[english] ?? english, vars);
+  const fallback = (text: string) => language.value === "zh-TW" && /[a-z]{2}/i.test(text) && !/[\u3400-\u9fff]/.test(text)
+    ? `${text}〔英文原文〕` : text;
+  if (vars) return fill(texts[english] ?? fallback(english), vars);
   const whole = matchSentence(english, texts);
   if (whole) return whole;
   const sentences = english.split(/(?<=[.!?])\s+/);
-  if (sentences.length < 2) return english;
-  return sentences.map((s) => matchSentence(s, texts) ?? s).join(" ");
+  if (sentences.length < 2) return fallback(english);
+  return sentences.map((s) => matchSentence(s, texts) ?? fallback(s)).join(" ");
 }
 
 /** Game name (currency, omen, essence, bone) in the current interface language. */
-export const gameName = (english: string) => (language.value === "en" ? english : ((language.value === "es" ? modData.es : modData.fr)?.names[english] ?? english));
+const zhNames = new Map([
+  ...Object.entries(zhTerms),
+  ...zhConfirmed.bases.map(({ name, label }): [string, string] => [name, label]),
+  ...zhConfirmed.affixes.map(({ name, label }): [string, string] => [name, label]),
+]);
+export const gameName = (english: string) => {
+  if (language.value === "zh-TW") {
+    const confirmed = zhNames.get(english);
+    if (confirmed) return confirmed;
+    const provisional = provisionalName(english, modData);
+    return provisional ? `${provisional}〔未查證〕` : `${english}〔英文原文〕`;
+  }
+  return language.value === "en" ? english : ((language.value === "es" ? modData.es : modData.fr)?.names[english] ?? english);
+};
+
+const zhStats = Object.fromEntries([...zhConfirmed.affixes, ...zhConfirmed.implicit].flatMap(({ lines }) =>
+  lines.map(({ en, label }) => [statKey(en), label.replace(/\+#/g, "#")]),
+));
 
 /** Mod text in the current interface language. */
-export const modText = (english: string) => (language.value === "en" ? english : frenchModText(english, language.value === "es" ? modData.es : modData.fr));
+export function modText(english: string): string {
+  if (language.value === "zh-TW") {
+    return english.split("\n").map((line) => zhStats[statKey(line)]
+      ? frenchModText(line, { bases: {}, names: {}, toEnglish: {}, toFrench: zhStats })
+      : `${line}〔英文原文〕`).join("\n");
+  }
+  return language.value === "en" ? english : frenchModText(english, language.value === "es" ? modData.es : modData.fr);
+}
 /** Mod text in the copied item language (French or Spanish), else in the interface language. */
 export const itemModText = (english: string, itemLanguage?: string) =>
   itemLanguage === "es" ? frenchModText(english, modData.es) : itemLanguage === "fr" ? frenchModText(english, modData.fr) : modText(english);

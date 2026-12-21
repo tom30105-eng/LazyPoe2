@@ -4,7 +4,8 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { t } from "../i18n";
+import { language, t } from "../i18n";
+import ZhTwPreviewSettings from "./ZhTwPreviewSettings.vue";
 import LanguagePicker from "./LanguagePicker.vue";
 
 const settings = ref<Settings | null>(null);
@@ -36,7 +37,8 @@ function setDelay(e: Event) {
 
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
-  settings.value = await getSettings();
+  settings.value = await getSettings().catch(() => null);
+  if (!settings.value) return;
   autostart.value = await isEnabled().catch(() => false);
   unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
 });
@@ -44,12 +46,14 @@ onUnmounted(() => unlisten?.());
 </script>
 
 <template>
-  <section v-if="settings" class="window-settings">
+  <section class="window-settings">
     <h2>{{ t("Language") }}</h2>
     <LanguagePicker />
-    <p v-if="settings.language === 'es'" class="help">{{ t("The names of items, currencies and modifiers stay in English for now.") }}</p>
+    <p v-if="settings?.language === 'es'" class="help">{{ t("The names of items, currencies and modifiers stay in English for now.") }}</p>
     <p class="help">{{ t("Items copied from a French game client are read too, whatever this setting.") }}</p>
 
+    <ZhTwPreviewSettings v-if="language === 'zh-TW'" />
+    <template v-if="settings">
     <h2 class="next">{{ t("Startup and window") }}</h2>
     <label class="check startup">
       <input type="checkbox" :checked="autostart" :disabled="devBuild && !autostart" @change="toggleAutostart" />
@@ -82,6 +86,7 @@ onUnmounted(() => unlisten?.());
       </label>
     </div>
     <p class="help">{{ t("You can also set a shortcut to open the window, under Shortcuts, or click the tray icon.") }}</p>
+    </template>
   </section>
 </template>
 

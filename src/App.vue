@@ -24,6 +24,13 @@ const isOverlay = view === "overlay";
   background-color: #14110e;
 }
 body { margin: 0; }
+:root[lang="zh-TW"] {
+  font-family: Inter, "Noto Sans CJK TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+  line-break: strict;
+  overflow-wrap: anywhere;
+}
+:root[lang="zh-TW"] button { white-space: normal; }
+:root[lang="zh-TW"] :focus-visible { outline-offset: 2px; }
 
 /* Scrollbars in the app's colours. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }

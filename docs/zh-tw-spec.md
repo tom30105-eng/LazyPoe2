@@ -1,6 +1,6 @@
 # LazyPoe2 繁體中文化｜ZH-01
 
-Status: ZH-01B implemented, code and builder evidence inspected; **READY for ZH-02 personal-use localization preview build cell**. Full game/runtime/release gates remain open. See [ZH-01 來源稽核](zh-tw-source-audit.md).
+Status: ZH-02 personal-use localization preview implemented. Full game/runtime/release gates remain open. See [ZH-01 來源稽核](zh-tw-source-audit.md).
 Upstream base: 33445ef48063e2b831793470d0068c9de03eab15.  
 Requirement authority: project owner; [Notion project](https://app.notion.com/p/43d2fd151fb781e68676d3ee4ff6db46).
 Governance: PERSONAL; CORE@2.1; M10@1.1; M20@1.1; M40@1.3; M50@1.3.1; M60@2.6; M70@1.1.
@@ -76,6 +76,14 @@ Builder reports 376 pass / 1 skip and build/browser preview; actual resolver, ge
 
 ### End condition
 Deliver one substantial PR update with functional zh-TW interface, usable local-data integration, tested resolver coverage and clear blockers. Preserve prior parser/EN/FR/ES tests. Return only material remaining gates (live client, Windows verification, data rights, trade, release identity) and exact HEAD evidence. The owner should not be asked to relay intermediate subtask reports. If a dependency is blocked, complete the unaffected scope and record it. M50@1.3.1 applies to this locale/UI work; no visual redesign. Independent review and Windows/live-client checks remain mandatory before installation/public release.
+
+### ZH-02 preview workflow and boundaries
+
+- In the language menu choose **繁體中文（台灣）**. The desktop saves it in the existing language preference, while a plain browser preview stores only its own preference locally. The locale covers all 1,119 existing interface keys and their placeholders. Current release notes are translated. Older release notes and game terms without reviewed translations are labeled as English originals. The 25 individually checked currency names are copied as a small display-only dictionary, separate from the reference evidence. UI language does not choose the clipboard parser.
+- Use the pinned EE2 local workflow above to create one JSON report outside the repository. In **選項 → 語言與視窗 → 繁中裝備資料預覽**, choose **匯入本機繁中資料** and open that report. The file remains in local webview storage and can be removed there. The preview reports usable labels and omissions, refuses malformed inputs, and pauses stale versions. Unambiguous candidate names can be shown as **未查證** in the Chinese UI. On copied zh-TW gear, exact base labels or names wrapped by observed magic affixes can show a provisional English comparison along with recognized stat text, without supplying any IDs to crafting, scores, or trade.
+- Source adapters reviewed: [poe2-tw-affix-viewer](https://github.com/DeWitt1336/poe2-tw-affix-viewer/blob/6d9c7881564a68d05421d7b7910bb3602abdcb2d/tools/update_data.py) pairs records from local PoE2DB `ModsView` pages, but its list-order joins are insufficient evidence for promotion. [poe-ninja-pob-zh](https://github.com/Orangeeewei/poe-ninja-pob-zh/tree/1de0d4800bd3ae689e2a3971686b10c44be3003f/tools/data-export) shows same-source EN/TW joins on game table IDs and CSD stat descriptions. This is reference only. No code or datasets were copied from either project. A future officially obtainable export can supply stable base/stat IDs for a versioned adapter. The working preview uses one locally generated EE2 report without a bulk POE2DB export or individual approval of every candidate.
+- The verified pool remains limited to the reviewed Sacral Quiver binding and T2 suffix. A complete, advanced normal copy can also show the pool with the verified inherent modifier. Missing, conflicting, out-of-range or unsupported blocks fail closed, and corrupted, mirrored, or sanctified items do not expose pool predictions. The resolver supports more than one checked numeric placeholder per template and preserves input text. Data from the file picker cannot add proof or enable currency simulation or trading.
+- Synthetic Chromium checks use the production frontend and simulated IPC for the overlay. They do not validate native Windows or the actual Taiwanese client. Broad data rights, real client compatibility, Windows testing, independent review and release remain pending.
 
 ## Subsequent milestones (not yet ready)
 1. Build source-verifiable mapping and clipboard/parser slice.

@@ -2,6 +2,7 @@
 // The options: one section each, collapsible (click its title) and in the order the user likes
 // (arrows on the title, drag a title onto another, or right-click it). Saved in the settings.
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch, type Component } from "vue";
+import { isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
 import { keepSpot, remembered } from "../options-place";
@@ -46,9 +47,12 @@ const SECTIONS: Section[] = [
 ];
 
 const settings = ref<Settings | null>(null);
+type SectionLayout = Partial<Pick<Settings, "optionsOrder" | "optionsCollapsed" | "optionsHidden">>;
+const previewLayout = ref<SectionLayout>({});
+const sectionLayout = computed(() => settings.value ?? previewLayout.value);
 const customizing = remembered("customizing", false);
 // Compared by content: each save of any setting gives a new array, which must not clear the search.
-watch(() => (settings.value ? (settings.value.optionsHidden ?? []).join() : undefined), (_, before) => {
+watch(() => isTauri() && !settings.value ? undefined : (sectionLayout.value.optionsHidden ?? []).join(), (_, before) => {
   if (before === undefined) return; // The settings have just loaded: nothing changed.
   query.value = "";
   closeMenu();
@@ -56,19 +60,19 @@ watch(() => (settings.value ? (settings.value.optionsHidden ?? []).join() : unde
 /** Searching for a setting from the overlay: hidden sections are searched and shown too, for that search only. */
 const searchingHidden = ref(false);
 /** Ticked in "Customize sections". */
-const chosen = (id: string) => !settings.value?.optionsHidden?.includes(id);
+const chosen = (id: string) => !sectionLayout.value.optionsHidden?.includes(id);
 const visible = (id: string) => chosen(id) || searchingHidden.value || (id === "about" && !!props.startUnlock);
 async function setVisible(id: string, shown: boolean) {
   query.value = "";
   closeMenu();
-  const hidden = settings.value?.optionsHidden ?? [];
+  const hidden = sectionLayout.value.optionsHidden ?? [];
   await save({ optionsHidden: shown ? hidden.filter((x) => x !== id) : [...new Set([...hidden, id])] });
 }
 
 
 /** The saved order, then the sections it doesn't name yet (added by a newer version). */
 const ordered = computed(() => {
-  const saved = (settings.value?.optionsOrder ?? []).filter((id) => SECTIONS.some((s) => s.id === id));
+  const saved = (sectionLayout.value.optionsOrder ?? []).filter((id) => SECTIONS.some((s) => s.id === id));
   const ids = [...new Set(saved), ...SECTIONS.map((s) => s.id).filter((id) => !saved.includes(id))];
   return ids.map((id) => SECTIONS.find((s) => s.id === id)!);
 });
@@ -76,16 +80,20 @@ const ordered = computed(() => {
 function isCollapsed(id: string): boolean {
   // Opened to enter a donor code: About stays open.
   if (id === "about" && props.startUnlock) return false;
-  return settings.value?.optionsCollapsed?.includes(id) ?? false;
+  return sectionLayout.value.optionsCollapsed?.includes(id) ?? false;
 }
 
-async function save(change: Partial<Pick<Settings, "optionsOrder" | "optionsCollapsed" | "optionsHidden">>) {
+async function save(change: SectionLayout) {
+  if (!isTauri()) {
+    previewLayout.value = { ...previewLayout.value, ...change };
+    return;
+  }
   if (settings.value) settings.value = { ...settings.value, ...change };
   await saveSettings(change);
 }
 
 function toggle(id: string) {
-  const list = settings.value?.optionsCollapsed ?? [];
+  const list = sectionLayout.value.optionsCollapsed ?? [];
   save({ optionsCollapsed: list.includes(id) ? list.filter((x) => x !== id) : [...list, id] });
 }
 
@@ -219,11 +227,11 @@ onMounted(async () => {
   if (scroller) {
     place = keepSpot(scroller, () => ordered.value.map((s) => bodies.value[s.id]?.parentElement).filter((el) => !!el));
   }
-  settings.value = await getSettings();
+  if (isTauri()) settings.value = await getSettings();
   // The collapsed, hidden and moved sections are known from here on.
   await nextTick();
   if (!props.startSearch && !props.startUnlock) place?.restore();
-  unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
+  if (isTauri()) unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
   window.addEventListener("click", closeMenu);
   window.addEventListener("blur", closeMenu);
 });

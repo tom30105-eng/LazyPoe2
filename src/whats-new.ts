@@ -5,6 +5,7 @@ export interface Text {
   en: string;
   fr: string;
   es?: string;
+  "zh-TW"?: string;
 }
 
 export interface ReleaseNotes {
@@ -24,7 +25,8 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
   "title": {
     "en": "Wealth, Notepad and Spanish",
     "fr": "Wealth, bloc-notes et espagnol",
-    "es": "Wealth, bloc de notas y español"
+    "es": "Wealth, bloc de notas y español",
+    "zh-TW": "資產、記事本與西班牙文"
   },
   "sections": [
     {
@@ -32,27 +34,32 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
         {
           "en": "Wealth: manual Currency stash surveys, local history, sortable tables, totals in divines and divines per hour. Optional Send /played; no automatic game action.",
           "fr": "Wealth : relevés manuels de l’onglet de devises, historique local, tableaux triables, totaux en divines et divines par heure. Envoi /played facultatif ; aucune action automatique en jeu.",
-          "es": "Wealth: consultas manuales de la pestaña de divisas, historial local, tablas ordenables, totales en divinas y divinas por hora. Envío /played opcional; ninguna acción automática en el juego."
+          "es": "Wealth: consultas manuales de la pestaña de divisas, historial local, tablas ordenables, totales en divinas y divinas por hora. Envío /played opcional; ninguna acción automática en el juego.",
+          "zh-TW": "資產：手動讀取通貨倉庫頁面，提供本機歷史、可排序表格、神聖石總價及每小時收益。可選擇手動送出 /played，不會自動操作遊戲。"
         },
         {
           "en": "Notepad: local notes with exact copy, editing and deletion, an optional configurable shortcut and a poe.re link. No automatic regex execution or game input.",
           "fr": "Bloc-notes : notes locales avec copie exacte, modification et suppression, raccourci facultatif configurable et lien poe.re. Aucune exécution automatique de regex ni saisie en jeu.",
-          "es": "Bloc de notas: notas locales con copia exacta, edición y eliminación, atajo opcional configurable y enlace a poe.re. Sin ejecución automática de regex ni entrada en el juego."
+          "es": "Bloc de notas: notas locales con copia exacta, edición y eliminación, atajo opcional configurable y enlace a poe.re. Sin ejecución automática de regex ni entrada en el juego.",
+          "zh-TW": "記事本：支援原樣複製、編輯與刪除本機筆記，可設定快捷鍵，也提供 poe.re 連結。不會自動執行正規表示式或向遊戲輸入文字。"
         },
         {
           "en": "Spanish interface and copied-item support, translated crafting choices and previews, and a flag language picker. Spanish has not had native-speaker review; names without an available translation may remain in English.",
           "fr": "Interface et objets copiés en espagnol, choix et aperçus d’artisanat traduits, et sélection de langue par drapeaux. L’espagnol n’a pas été relu par une personne native ; les noms sans traduction disponible peuvent rester en anglais.",
-          "es": "Interfaz y objetos copiados en español, opciones y vistas previas de fabricación traducidas y selector de idioma con banderas. El español no ha sido revisado por una persona nativa; los nombres sin traducción disponible pueden seguir en inglés."
+          "es": "Interfaz y objetos copiados en español, opciones y vistas previas de fabricación traducidas y selector de idioma con banderas. El español no ha sido revisado por una persona nativa; los nombres sin traducción disponible pueden seguir en inglés.",
+          "zh-TW": "支援西班牙文介面與剪貼簿物品、工藝選項和預覽翻譯，並新增語言選單。西文尚未經母語者審查，缺少翻譯的名稱可能仍以英文顯示。"
         },
         {
           "en": "Options remember their section, scroll and filters locally. Modifier rules are easier to read. Price-check payment currency stays visible, with an optional minimum item level. Relics are supported in price checks and excluded from gear and price scores by default; magic-item searches use the base name.",
           "fr": "Les options mémorisent localement section, défilement et filtres. Les règles de modificateurs sont plus lisibles. La devise de paiement reste visible, avec niveau d’objet minimum facultatif. Les reliques sont reconnues pour les prix et exclues par défaut des scores ; les recherches d’objets magiques utilisent le nom de base.",
-          "es": "Las opciones recuerdan localmente la sección, el desplazamiento y los filtros. Las reglas de modificadores son más legibles. La divisa de pago queda visible, con nivel de objeto mínimo opcional. Las reliquias se admiten en consultas de precios y se excluyen de las puntuaciones por defecto; los objetos mágicos se buscan por su base."
+          "es": "Las opciones recuerdan localmente la sección, el desplazamiento y los filtros. Las reglas de modificadores son más legibles. La divisa de pago queda visible, con nivel de objeto mínimo opcional. Las reliquias se admiten en consultas de precios y se excluyen de las puntuaciones por defecto; los objetos mágicos se buscan por su base.",
+          "zh-TW": "選項會在本機記住區段、捲動位置和篩選條件。物品規則更易閱讀。查價會保留付款通貨篩選，並可選擇最低物品等級。查價已支援遺物，且遺物預設不計入評分。魔法物品依底材名稱搜尋。"
         },
         {
           "en": "Stale overlay callbacks are rejected. The initial window focus request was removed. The user reported stability, but a definitive cause or fix for display flashing has not been proved. Wealth returns after a manual /played command settles.",
           "fr": "Les callbacks obsolètes de l’overlay sont rejetés. La demande de focus initial des fenêtres a été supprimée. L’utilisateur rapporte une stabilité observée, sans cause ni correction définitive du flash prouvée. Wealth revient après la commande /played manuelle.",
-          "es": "Se rechazan callbacks obsoletos del overlay. Se eliminó la solicitud inicial de foco de las ventanas. El usuario ha observado estabilidad, pero no se ha demostrado una causa ni una solución definitiva para los destellos. Wealth vuelve tras finalizar el comando /played manual."
+          "es": "Se rechazan callbacks obsoletos del overlay. Se eliminó la solicitud inicial de foco de las ventanas. El usuario ha observado estabilidad, pero no se ha demostrado una causa ni una solución definitiva para los destellos. Wealth vuelve tras finalizar el comando /played manual.",
+          "zh-TW": "已防止過時的浮窗操作在稍後生效，並移除啟動時的視窗焦點請求。使用者回報畫面較穩定，但閃爍的確切原因與修正仍待確認。手動 /played 結束後會回到資產視窗。"
         }
       ]
     }

@@ -2,6 +2,7 @@
 import GameTerms from "./GameTerms.vue";
 import UtilityCrafts from "./UtilityCrafts.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
+import { provisionalGear } from "../zh-tw-local";
 import { modData, readItem } from "../mod-data";
 import { compareEffects, compareTotals, groupEffects } from "../item/compare-effects";
 import { gameName, itemModText, language, t } from "../i18n";
@@ -245,6 +246,7 @@ const modText = (english: string) => itemModText(english, props.item.language);
 /** Relics (Trial of the Sekhemas): no crafting, possible mods or gear comparison here. */
 const relic = computed(() => isRelic(props.item, data));
 const possible = computed(() => (relic.value ? undefined : possibleMods(props.item, data)));
+const zhTwPreview = computed(() => provisionalGear(props.item, data));
 const unresolvedZhTw = computed(() => props.item.language === "zh-TW" && !possible.value);
 // The initial zh-TW slice verifies affix identity and the base pool, not currency-specific simulations.
 const currencyEnabled = computed(() => props.item.language !== "zh-TW");
@@ -493,7 +495,7 @@ const splitChances = computed(
     groups.value.some((g) => showPossible(g) && g.slot.used < g.slot.max),
 );
 const chances = computed(() => {
-  if (!props.showChances || adders.value > 1 || adding.value.some((p) => p.currency.id === "desecrate")) return null;
+  if (!currencyEnabled.value || !props.showChances || adders.value > 1 || adding.value.some((p) => p.currency.id === "desecrate")) return null;
   const listed = groups.value.filter((g) => showPossible(g));
   const one = adding.value[0];
   if (one?.currency.id === "chaos") return chaosChances(chaosSides(one.outcome));
@@ -509,7 +511,7 @@ const chances = computed(() => {
 });
 /** With several adding currencies picked: the chances of each one, over what it alone can add. */
 const chancesBy = computed(() => {
-  if (!props.showChances || adders.value < 2) return null;
+  if (!currencyEnabled.value || !props.showChances || adders.value < 2) return null;
   const families = listedFamilies() as CombinedFamily[];
   return adding.value.map(({ currency: { id }, outcome }) => {
     if (id === "desecrate") return { id, chances: null };
@@ -594,6 +596,7 @@ function sharesTitle(family: CombinedFamily): string {
 
 /** Title of the "can roll" list when no currency is picked. */
 function possibleTitle(group: (typeof groups.value)[number]): string {
+  if (!currencyEnabled.value) return t("Possible modifiers");
   if (group.slot.used < group.slot.max) return t("Can roll");
   if (props.item.rarity === "Normal") return t("Can roll after an upgrade (Transmutation or Alchemy Orb)");
   if (!canBeRare(props.item)) return t("Can roll after removing a mod (Orb of Annulment)");
@@ -606,6 +609,7 @@ function possibleTitle(group: (typeof groups.value)[number]): string {
  * (Chaos Orb, Orb of Annulment, Alchemy on a Magic item, essence or bone on a full Rare…).
  */
 function destructiveTitle(group: (typeof groups.value)[number]): boolean {
+  if (!currencyEnabled.value) return false;
   if (combined.value)
     return picked.value.some((p) => !p.outcome.error && p.outcome[group.key] !== null && p.outcome.destructive);
   if (group.slot.used < group.slot.max || props.item.rarity === "Normal") return false;
@@ -792,7 +796,9 @@ onUnmounted(() => headObserver.disconnect());
     <p v-if="item.unidentified && item.rarity !== 'Normal'" class="warn">
       {{ t("Unidentified: its modifiers stay hidden until you identify it, so the free slots below aren't real.") }}
     </p>
-    <p v-else-if="unresolvedZhTw" class="warn">尚無法確認這件物品的所有詞綴，暫停工藝預測。</p>
+    <p v-else-if="unresolvedZhTw" class="warn">{{ item.corrupted || item.sanctified || item.mirrored
+      ? (language === "zh-TW" ? "這件物品無法修改。" : "This item cannot be modified.")
+      : (language === "zh-TW" ? "尚無法確認這件物品的所有詞綴，暫停工藝預測。" : "Some modifiers could not be verified. Crafting predictions are unavailable.") }}</p>
     <p v-else-if="isSimpleCopy(item)" class="warn">{{ t("Simple copy: affix types and tiers are missing.") }}</p>
     <p v-else-if="relic" class="info">{{ t("Crafting isn't shown for relics.") }}</p>
     <p v-else-if="!possible" class="warn">{{ t("Unknown base type: possible mods unavailable.") }}</p>
@@ -860,6 +866,13 @@ onUnmounted(() => headObserver.disconnect());
 
     <UtilityCrafts v-if="props.currencyBar && !relic && currencyEnabled" :item="item" :item-class="itemClass" :base-name="possible?.baseName" :units="props.priceUnits" />
 
+    <details v-if="zhTwPreview" class="meta">
+      <summary>{{ language === "zh-TW" ? "本機資料的可能對照（未查證）" : "Local matches (unverified)" }}</summary>
+      <p v-if="zhTwPreview.base">{{ zhTwPreview.base }}</p>
+      <ul v-if="zhTwPreview.stats.length">
+        <li v-for="line in zhTwPreview.stats" :key="line">{{ line }}</li>
+      </ul>
+    </details>
     <p v-for="line in item.footer" :key="line" class="meta">{{ line }}</p>
     <ul v-if="item.language === 'zh-TW' && item.mods.length" class="current">
       <li v-for="(mod, index) in (unresolvedZhTw ? item.mods : item.mods.filter(m => m.kind === 'implicit'))" :key="index">
