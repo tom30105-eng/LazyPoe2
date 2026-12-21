@@ -176,10 +176,11 @@ const rolls = (text: string) => statValues(text)
   .map((value) => (value.match(/\(([^)]*)\)/)?.[1] ?? value).replace(/[+\s]/g, "").replace(/[–—]/g, "-")).sort();
 
 /** The modifier definition of a copied prefix/suffix: stat texts to English keys, then the copied tier
- * in its family (same type), checked against the copied roll ranges. Crafted/desecrated: not supported yet. */
+ * in its family (same type), checked against the copied roll ranges. Crafted, desecrated and fractured modifiers are read
+ * the same way (like the EN/FR path); one that is not a definition of the pool still fails closed. */
 function ee2Mod(mod: ParsedMod, item: ParsedItem, baseName: string, data: ModData): ModDef | undefined {
   const zh = data.zhTW;
-  if (!zh || (mod.kind !== "prefix" && mod.kind !== "suffix") || mod.qualifier || !mod.tier || !mod.lines.length) return undefined;
+  if (!zh || (mod.kind !== "prefix" && mod.kind !== "suffix") || !mod.tier || !mod.lines.length) return undefined;
   const keys = mod.lines.map((line) => { const key = zhTwStatKey(line); return Object.prototype.hasOwnProperty.call(zh.toEnglish, key) ? zh.toEnglish[key] : undefined; });
   if (keys.some((key) => !key)) return undefined;
   const pool = modPool(baseName, data);

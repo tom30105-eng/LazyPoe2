@@ -253,9 +253,9 @@ export function parseItem(text: string): ParsedItem | null {
 
 // Syntax observed in public clipboard reports; a recognised header alone is not a mod identity.
 const ZH_TW_MOD_HEADER =
-  /^\{ *(?:(已工藝|已褻瀆) +)?(前綴|後綴|固定詞綴|傳奇詞綴)(?: +"([^"]+)")? *(?:\(階層[:：] *([1-9]\d*)\))?(?: +[—–-] +(.+?))? *\}$/;
+  /^\{ *((?:(?:已工藝|已褻瀆|已破裂) +)*)(前綴|後綴|固定詞綴|傳奇詞綴)(?: +"([^"]+)")? *(?:\(階層[:：] *([1-9]\d*)\))?(?: +[—–-] +(.+?))? *\}$/;
 // Qualifiers seen on Taiwanese client copies, as the EN header words before "Prefix/Suffix Modifier".
-const ZH_TW_QUALIFIERS: Record<string, string> = { 已工藝: "Crafted", 已褻瀆: "Desecrated" };
+const ZH_TW_QUALIFIERS: Record<string, string> = { 已工藝: "Crafted", 已褻瀆: "Desecrated", 已破裂: "Fractured" };
 const ZH_TW_MOD_KINDS: Record<string, ModKind> = {
   前綴: "prefix", 後綴: "suffix", 固定詞綴: "implicit", 傳奇詞綴: "unique",
 };
@@ -274,6 +274,27 @@ function parseZhTwSection(section: string[], item: ParsedItem, labels: Labels): 
     }
     if (section.length === 1 && /^插槽[:：] *(?:S(?: +S)*|[BGR](?:-[BGR])*)$/.test(section[0])) return;
   }
+  // Live copies (2026-12-22): before the item level come only properties, requirements and sockets
+  // ("護甲值: 135 (augmented)", "需求: 等級 61, 45 力量, 45 敏捷", "精魂: 100"): never modifiers.
+  if (item.itemLevel === undefined && !section.some((line) => line.startsWith("{") || labels.itemLevel.test(line))) {
+    for (const line of section) {
+      const level = /^需求[:：] *等級 +(\d+)(?:[,，]|$)/.exec(line);
+      if (level) item.requiredLevel = Number(level[1]);
+    }
+    return;
+  }
+  // Header-less sections after it: granted skills, runes, the fractured marker and notes are not modifiers.
+  if (!section.some((line) => line.startsWith("{"))) {
+    if (section.every((line) => /^賦予技能[:：]/.test(line))) {
+      item.grantedSkills = [...(item.grantedSkills ?? []), ...section];
+      return;
+    }
+    if (section.every((line) => line.endsWith(" (rune)"))) {
+      item.runes.push(...section.map((line) => stripSuffix(line, " (rune)")));
+      return;
+    }
+    if (section.length === 1 && (section[0] === "破裂之物" || /^備註[:：]/.test(section[0]))) return;
+  }
   let mod: ParsedMod | undefined;
   for (const line of section) {
     // Unknown brace headers also open a new block. Their lines must never become part
@@ -285,7 +306,7 @@ function parseZhTwSection(section: string[], item: ParsedItem, labels: Labels): 
         item.isAdvancedCopy = true;
         mod = {
           kind: ZH_TW_MOD_KINDS[kind],
-          ...(qualifier ? { qualifier: ZH_TW_QUALIFIERS[qualifier] } : {}),
+          ...(qualifier ? { qualifier: qualifier.trim().split(/ +/).map((word) => ZH_TW_QUALIFIERS[word]).join(" ") } : {}),
           name,
           tier: tier ? Number(tier) : undefined,
           tags: tags?.split(/[,，] */).map((tag) => tag.trim()) ?? [],

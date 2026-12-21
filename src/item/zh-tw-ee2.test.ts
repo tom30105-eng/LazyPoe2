@@ -57,6 +57,191 @@ function copies(base: string, rarity: "Magic" | "Rare", itemLevel: number, prefi
   };
 }
 
+const LIVE = {
+  staff: `物品種類: 長杖
+稀有度: 魔法
+火花的瞳孔之電流長杖
+--------
+物品等級: 5
+--------
+賦予技能: 等級 2 雷彈
+--------
+{ 前綴 "火花的"(階層：5) — 閃電, 法術 }
++1全部閃電法術技能等級
+{ 後綴 "瞳孔之"(階層：8) — 屬性 }
++7(5-8)點智慧`,
+  coldstaff: `物品種類: 長杖
+稀有度: 稀有
+不祥 之曲
+極寒長杖
+--------
+物品等級: 25
+--------
+賦予技能: 等級 7 冰凍裂片
+--------
+{ 前綴 "咒術師的"(階層：6) — 法術, 魔力 }
+18(15-18)%更多法術傷害
++47(41-48)最大魔力
+{ 前綴 "結冰的"(階層：5) }
++1全部冰冷法術技能等級
+{ 前綴 "綠寶石的"(階層：11) }
++21(20-28)最大魔力
+{ 後綴 "浩劫之"(階層：5) }
+增加58(50-59)%法術暴擊率
+{ 後綴 "靈活應變之"(階層：6) }
+增加20(19-23)%施法速度`,
+  focus: `物品種類: 法器
+稀有度: 稀有
+苦痛 榮耀之紋
+螺旋法器
+--------
+能量護盾: 117 (augmented)
+--------
+需求: 等級 52, 73 (unmet) 智慧
+--------
+物品等級: 65
+--------
+{ 前綴 "熾烈的"(階層：4) }
++53(48-60)最大能量護盾
+{ 前綴 "深藍的"(階層：2) }
++141(125-149)最大魔力
+{ 前綴 "寧靜的"(階層：5) }
+增加17(14-20)%能量護盾
++12(9-16)最大魔力
+{ 後綴 "血禍之"(階層：2) }
+增加52(47-53)%法術暴擊率
+{ 後綴 "瞳孔之"(階層：8) }
++6(5-8)點智慧`,
+  sword: `物品種類: 雙手劍
+稀有度: 稀有
+迷途 利勾
+恐懼長劍
+--------
+雙手劍
+品質: +20% (augmented)
+物理傷害: 174 到 372 (augmented)
+火焰傷害: 59 到 88 (fire)
+--------
+需求: 等級 61, 180 (augmented) 力量, 127 (augmented) 敏捷
+--------
+物品等級: 67
+--------
+增加36%物理傷害 (rune)
+--------
+{ 固定詞綴 }
+擊殺時威嚇處於你存在範圍中的敵人
+--------
+{ 前綴 "砥礪的"(階層：6) }
+附加11(10-16)至27(18-28)物理傷害
+{ 前綴 "狠毒的"(階層：5) }
+增加87(85-109)%物理傷害
+{ 前綴 "焚燒的"(階層：4) }
+附加59(51-64)至88(77-98)火焰傷害
+{ 後綴 "浩劫之"(階層：5) }
+增加21(17-26)%暴擊率
+{ 後綴 "技巧之"(階層：8) }
+增加6(5-7)%攻擊速度
+{ 後綴 "戰鬥之"(階層：3) }
+增加56(51-60)%暈眩累積
+--------
+備註: ~b/o 6 chaos`,
+  boots: `物品種類: 鞋子
+稀有度: 稀有
+勝利 電球
+醒目鎧靴
+--------
+護甲值: 135 (augmented)
+閃避值: 123 (augmented)
+--------
+需求: 等級 61, 45 力量, 45 敏捷
+--------
+物品等級: 68
+--------
++18%冰冷抗性 (rune)
+--------
+{ 前綴 "運動員的"(階層：1) — 生命 }
++159(140-159)最大生命
+{ 前綴 "瞪羚的"(階層：3) — 速度 }
+增加25%移動速度
+{ 前綴 "統帥的"(階層：6) — 防禦 }
+增加7(6-13)%護甲值和閃避
+暈眩門檻+11(8-13)
+{ 後綴 "窯爐之"(階層：5) }
++24(21-25)%火焰抗性
+{ 後綴 "石膚之"(階層：6) }
+暈眩門檻+99(98-124)
+{ 後綴 "暴風雨之"(階層：4) }
++27(26-30)%閃電抗性`,
+  gloves: `物品種類: 手套
+稀有度: 稀有
+迷途 護手
+符鍛加固長手套
+--------
+護甲值: 89 (augmented)
+保護: 21
+--------
+需求: 等級 30, 35 力量
+--------
+物品等級: 34
+--------
++18%火焰抗性 (rune)
+--------
+{ 已破裂 前綴 "寒風的"(階層：6) — 傷害,元素,冰冷,攻擊 }
+攻擊附加7(7-8)至14(12-14)冰冷傷害
+{ 已破裂 前綴 "砥礪的"(階層：6) — 傷害,物理,攻擊 }
+攻擊附加5(4-6)至11(8-11)物理傷害
+{ 已破裂 前綴 "巨螯的"(階層：5) — 生命,護甲 }
+增加19(14-20)%護甲值
++12(11-19)最大生命
+{ 已破裂 後綴 "考古之"(階層：1) — 丟置 }
+增加17(15-18)%找到的物品稀有度
+{ 後綴 "威脅之"(階層：5) }
+增加14(10-14)%暴擊率
+{ 後綴 "覆蓋之"(階層：5) }
++14(14-19)%的護甲值也會套用至元素傷害
+--------
+破裂之物`,
+  gloves2: `物品種類: 手套
+稀有度: 稀有
+活屍 護手
+鉚接長手套
+--------
+護甲值: 38
+--------
+需求: 等級 11, 16 力量
+--------
+物品等級: 15
+--------
+{ 前綴 "結霜的"(階層：9) }
+攻擊附加1至3(2-3)冰冷傷害
+{ 後綴 "戰意之"(階層：2) }
+全部近戰技能的等級+1
+{ 後綴 "企鵝之"(階層：7) }
++14(11-15)%冰冷抗性`,
+  ring: `物品種類: 戒指
+稀有度: 稀有
+巨龍 圓環
+三相戒指
+--------
+物品等級: 80
+--------
+{ 固定詞綴 }
++7(7-10)%全元素抗性
+--------
+{ 前綴 "陽剛的"(階層：1) }
++120(120-139)最大生命
+{ 前綴 "火山的"(階層：2) }
+增加30(29-34)%火焰傷害
+{ 前綴 "氣態的"(階層：3) }
++160(142-174)閃避值
+{ 後綴 "掠奪之"(階層：3) }
+增加8(6-10)%找到的物品稀有度
+{ 後綴 "雪人之"(階層：5) }
++24(21-25)%冰冷抗性
+{ 已工藝 後綴 "出境之"(階層：3) — 混沌, 抗性 }
++17(16-19)%混沌抗性`,
+} as const;
+
 describe("zh-TW with EE2 texts", () => {
   it.each([
     ["Heavy Belt", "Rare", 79, 3, 3],
@@ -120,12 +305,40 @@ describe("zh-TW with EE2 texts", () => {
     expect(possibleMods(item, modData)).toBeDefined();
   });
 
-  it("fails closed on crafted or desecrated modifiers, unknown blocks and other roll ranges", () => {
+  it("reads crafted, desecrated and fractured modifiers like the others; fails closed on unknown blocks and other roll ranges", () => {
     const text = belt();
-    for (const word of ["已工藝", "已褻瀆"]) expect(possibleMods(readItem(text.replace("{ 後綴 ", `{ ${word} 後綴 `))!, modData)).toBeUndefined();
+    for (const word of ["已工藝", "已褻瀆", "已破裂", "已破裂 已工藝"]) {
+      const item = readItem(text.replace("{ 後綴 ", `{ ${word} 後綴 `))!;
+      expect(item.mods.some((m) => m.qualifier)).toBe(true);
+      expect(possibleMods(item, modData)).toBeDefined();
+    }
+    expect(possibleMods(readItem(text.replace("{ 後綴 ", "{ 已褻瀆 後綴 ").replace(/(\{ 已褻瀆 後綴[^\n]*\n)[^\n]*/, "$1未揭露的褻瀆後綴"))!, modData)).toBeUndefined();
     expect(possibleMods(readItem(`${text}\n{ 未知標頭 }\n+5未知數值`)!, modData)).toBeUndefined();
     const range = text.match(/\((\d+)-(\d+)\)/)!;
     expect(possibleMods(readItem(text.replace(range[0], `(${range[1]}-${Number(range[2]) + 1})`))!, modData)).toBeUndefined();
+  });
+
+  // Live copies (2026-12-22, transcribed from screenshots): properties, requirements on one line, granted
+  // skills, runes, notes, the fractured marker. None of these is a modifier.
+  it.each([
+    ["staff", "Voltaic Staff"], ["coldstaff", "Gelid Staff"], ["focus", "Whorl Focus"], ["sword", "Dread Longsword"],
+    ["boots", "Bold Sabatons"], ["gloves2", "Riveted Mitts"], ["ring", "Prismatic Ring"],
+  ] as const)("reads the live %s copy", (name, base) => {
+    const item = readItem(LIVE[name])!;
+    expect(item.baseType).toBe(base);
+    expect(item.mods.filter((m) => m.kind === "prefix" || m.kind === "suffix").every((m) => m.canonicalId)).toBe(true);
+    expect(possibleMods(item, modData)).toBeDefined();
+  });
+
+  it("keeps live metadata out of the modifiers", () => {
+    expect(readItem(LIVE.staff)!.grantedSkills).toEqual(["賦予技能: 等級 2 雷彈"]);
+    expect(readItem(LIVE.sword)!.runes).toEqual(["增加36%物理傷害"]);
+    expect(readItem(LIVE.boots)!.requiredLevel).toBe(61);
+    expect(readItem(LIVE.gloves)!.mods.filter((m) => m.qualifier === "Fractured")).toHaveLength(4);
+  });
+
+  it("fails closed on a live fractured modifier above the item level (T1 rarity, level 40, item level 34)", () => {
+    expect(possibleMods(readItem(LIVE.gloves)!, modData)).toBeUndefined();
   });
 
   it("does not fall back to EE2 for a base the reviewed data knows but cannot verify", () => {

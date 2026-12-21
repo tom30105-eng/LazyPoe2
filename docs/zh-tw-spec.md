@@ -138,3 +138,24 @@ The owner chose to reuse the FR/ES mechanism instead of tuning a separate one ("
 - No prediction when: any prefix/suffix is unknown, has no tier, another range or a shared level; crafted (已工藝) or desecrated (已褻瀆) modifiers; unknown blocks; duplicate ids or groups; too many affixes; corrupted, mirrored, unidentified, unique or simple copies.
 - Still disabled for zh-TW: currency simulation, compare, trade/pricing.
 - Tests: `src/item/zh-tw-ee2.test.ts` compares Taiwanese copies with English copies on belt, staff, rings and body armour, uses lines observed on the live client and POE2DB, and covers each fail-closed case above.
+
+### ZH-04 live QA fix (2026-12-22)
+
+Live copies of staves, a focus, a sceptre, a two-hand sword, boots and gloves all stopped with "cannot confirm all modifiers". The modifiers themselves were read correctly. What stopped them were lines that are not modifiers, which the parser had turned into unknown blocks:
+- properties such as `護甲值: 135 (augmented)` and `物理傷害: 174 到 372`;
+- the one-line requirement `需求: 等級 61, 45 力量, 45 敏捷`;
+- `賦予技能: …`, `… (rune)`, `備註: …` and `破裂之物`;
+- the `已破裂` header qualifier.
+
+Changes:
+- Sections before the item level (header-less) are metadata. The required level is read from them.
+- Granted skills, runes, notes and the fractured marker are kept out of the modifiers.
+- 已破裂 maps to "Fractured".
+- In the EE2 path, crafted, desecrated and fractured modifiers are read like the others, as in the EN/FR path, and are still checked against text, tier, item level and rolls.
+
+Still fails closed:
+- a modifier whose definition level is above the item level. Observed on live gloves: fractured T1 rarity, level 40, on item level 34. This is the data or the game's tier rule, unverified.
+- unrevealed desecrated lines;
+- unknown blocks.
+
+Tests use the live copies transcribed from screenshots.
