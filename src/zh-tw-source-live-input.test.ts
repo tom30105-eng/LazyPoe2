@@ -49,6 +49,11 @@ it.skipIf(!localInput)("compares weapon, armour and jewellery with real paired s
     expect(possibleMods(prismatic, modData)).toBeDefined();
     const magic = readItem("物品種類: 戒指\n稀有度: 魔法\n乳白色的喜悅之紅玉戒指\n--------\n物品等級: 70\n--------\n{ 固定詞綴 }\n+26(20-30)%火焰抗性\n--------\n{ 前綴 \"乳白色的\"(階層：6) }\n+83(80-89)最大魔力\n--------\n{ 後綴 \"喜悅之\"(階層：5) }\n增加29(20-29)%魔力回復率")!;
     expect(magic.baseType).toBe("Ruby Ring");
+    // Level 1 base: no requirements block before its implicit on the source page.
+    const lazuli = readItem("物品種類: 戒指\n稀有度: 稀有\n合成測試物品\n青金石戒指\n--------\n物品等級: 59\n--------\n{ 固定詞綴 }\n+26(20-30)最大魔力\n--------\n{ 前綴 \"雪白的\"(階層：3) }\n增加23(23-28)%冰冷傷害\n--------\n{ 後綴 \"掃蕩之\"(階層：2) }\n增加12(11-14)%找到的物品稀有度\n--------\n{ 後綴 \"多彩之\"(階層：2) }\n+13(12-14)%全元素抗性")!;
+    expect(lazuli.baseType).toBe("Lazuli Ring");
+    expect(lazuli.mods[0].canonicalId).toBe("RingImplicitIncreasedMana1");
+    expect(possibleMods(lazuli, modData)).toBeDefined();
     expect(possibleMods(magic, modData)).toBeDefined();
   } finally { localCraft.value = undefined; language.value = "en"; }
 });

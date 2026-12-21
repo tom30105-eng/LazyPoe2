@@ -54,7 +54,8 @@ export function extractPage(html: string): Page {
     if (href && safe(label)) {
       (bases[href] ??= []).push(label);
       const remainder = html.slice(match.index + match[0].length, match.index + match[0].length + 4000);
-      const block = /^<div><div class="requirements">(?:(?!<div)[\s\S])*?<\/div><div class="separator"><\/div><div class="implicitMod">((?:(?!<div)[\s\S])+?)<\/div><\/div><\/div><\/div><\/div>/.exec(remainder);
+      // Level 1 bases (e.g. Lazuli Ring) have no requirements block before the implicit.
+      const block = /^<div>(?:<div class="requirements">(?:(?!<div)[\s\S])*?<\/div><div class="separator"><\/div>)?<div class="implicitMod">((?:(?!<div)[\s\S])+?)<\/div><\/div><\/div><\/div><\/div>/.exec(remainder);
       if (block && safe(plain(block[1]))) (implicit[href] ??= []).push(plain(block[1]));
     }
   }
