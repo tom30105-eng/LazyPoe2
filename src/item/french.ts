@@ -26,6 +26,10 @@ export function statKey(text: string): string {
     .trim();
 }
 
+/** zh-TW stat key: statKey without any spaces. Taiwanese client lines have none ("+121(120-139)最大生命"),
+ * EE2 cmn-Hant matchers sometimes do ("# 工藝詞綴 "). Used by the data script and the resolver alike. */
+export const zhTwStatKey = (text: string): string => statKey(text.normalize("NFC")).replace(/\s+/g, "");
+
 /** English item class as shown in game, from the mod data's class (French items only). */
 const CLASS_LABELS: Record<string, string> = {
   Jewel: "Jewels",

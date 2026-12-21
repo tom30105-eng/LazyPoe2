@@ -87,6 +87,8 @@ export interface ModData {
   /** French texts (French game client and interface). */
   fr?: FrenchData;
   es?: FrenchData;
+  /** Traditional Chinese (Taiwanese client) texts from EE2 cmn-Hant; stat keys use zhTwStatKey. */
+  zhTW?: FrenchData;
   /** Real spawn weights, from poe2db (RePoE only has 0/1). */
   weights?: ModWeights;
   /** Stat key -> official trade API stat ids, for "Search on the trade site" (see trade.ts). */
