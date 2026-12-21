@@ -51,6 +51,20 @@ describe("zh-TW clipboard", () => {
     }
   });
 
+  it("reads catalyst quality as a property and crafted/desecrated headers as qualified mods", () => {
+    // Line shapes seen on the Taiwanese client: 品質（火焰詞綴）, { 已工藝 後綴 … }, { 已褻瀆 後綴 … }.
+    const withQuality = complete.replace("--------\n需求", "--------\n品質（火焰詞綴）: +10% (augmented)\n--------\n需求");
+    expect(withQuality).not.toBe(complete);
+    expect(readItem(withQuality)!.mods).toEqual(readItem(complete)!.mods);
+    expect(possibleMods(readItem(withQuality)!, modData)).toEqual(possibleMods(readItem(complete)!, modData));
+    for (const [word, qualifier] of [["已工藝", "Crafted"], ["已褻瀆", "Desecrated"]]) {
+      const qualified = readItem(complete.replace("{ 後綴 ", `{ ${word} 後綴 `))!;
+      expect(qualified.mods[1]).toMatchObject({ kind: "suffix", qualifier, tier: 2, lines: ["有+22(21-23)%滿溢機率穿透一個目標"] });
+      // Qualified modifiers are not verified identities yet: no prediction rather than a guess.
+      expect(possibleMods(qualified, modData)).toBeUndefined();
+    }
+  });
+
   it("resolves the verified base and suffix to the same identities as synthetic English", () => {
     const tw = readItem(complete)!;
     const en = readItem(english)!;

@@ -251,7 +251,9 @@ export function parseItem(text: string): ParsedItem | null {
 
 // Syntax observed in public clipboard reports; a recognised header alone is not a mod identity.
 const ZH_TW_MOD_HEADER =
-  /^\{ *(前綴|後綴|固定詞綴|傳奇詞綴)(?: +"([^"]+)")? *(?:\(階層[:：] *([1-9]\d*)\))?(?: +[—–-] +(.+?))? *\}$/;
+  /^\{ *(?:(已工藝|已褻瀆) +)?(前綴|後綴|固定詞綴|傳奇詞綴)(?: +"([^"]+)")? *(?:\(階層[:：] *([1-9]\d*)\))?(?: +[—–-] +(.+?))? *\}$/;
+// Qualifiers seen on Taiwanese client copies, as the EN header words before "Prefix/Suffix Modifier".
+const ZH_TW_QUALIFIERS: Record<string, string> = { 已工藝: "Crafted", 已褻瀆: "Desecrated" };
 const ZH_TW_MOD_KINDS: Record<string, ModKind> = {
   前綴: "prefix", 後綴: "suffix", 固定詞綴: "implicit", 傳奇詞綴: "unique",
 };
@@ -261,7 +263,7 @@ function parseZhTwSection(section: string[], item: ParsedItem, labels: Labels): 
   // Only consume an entire recognized metadata section before the item level.
   if (item.itemLevel === undefined && !section.some(line => line.startsWith("{"))) {
     const suffix = "(?: \\(augmented\\))?";
-    const property = new RegExp(`^(?:品質: \\+\\d+%|物理傷害: \\d+-\\d+|暴擊率: \\d+(?:\\.\\d+)?%|每秒攻擊次數: \\d+(?:\\.\\d+)?|護甲值: \\d+)${suffix}$`);
+    const property = new RegExp(`^(?:品質(?:[（(][^）)]+詞綴[）)])?[:：] *\\+\\d+%|物理傷害: \\d+-\\d+|暴擊率: \\d+(?:\\.\\d+)?%|每秒攻擊次數: \\d+(?:\\.\\d+)?|護甲值: \\d+)${suffix}$`);
     if (section.some(line => property.test(line)) && section.every(line => property.test(line) || line === item.itemClassLabel)) return;
     if (/^需求[:：]$/.test(section[0]) && section.length > 1 && section.slice(1).every(line => /^(?:等級|力量|敏捷|智慧)[:：] *\d+(?: \(unmet\))?$/.test(line))) {
       const level = /^等級[:：] *(\d+)$/.exec(section[1]);
@@ -277,10 +279,11 @@ function parseZhTwSection(section: string[], item: ParsedItem, labels: Labels): 
     if (line.startsWith("{")) {
       const header = ZH_TW_MOD_HEADER.exec(line);
       if (header) {
-        const [, kind, name, tier, tags] = header;
+        const [, qualifier, kind, name, tier, tags] = header;
         item.isAdvancedCopy = true;
         mod = {
           kind: ZH_TW_MOD_KINDS[kind],
+          ...(qualifier ? { qualifier: ZH_TW_QUALIFIERS[qualifier] } : {}),
           name,
           tier: tier ? Number(tier) : undefined,
           tags: tags?.split(/[,，] */).map((tag) => tag.trim()) ?? [],
