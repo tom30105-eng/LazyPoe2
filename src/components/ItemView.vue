@@ -860,8 +860,9 @@ onUnmounted(() => headObserver.disconnect());
 
     <UtilityCrafts v-if="props.currencyBar && !relic && currencyEnabled" :item="item" :item-class="itemClass" :base-name="possible?.baseName" :units="props.priceUnits" />
 
-    <ul v-if="unresolvedZhTw && item.mods.length" class="current">
-      <li v-for="(mod, index) in item.mods" :key="index">
+    <p v-for="line in item.footer" :key="line" class="meta">{{ line }}</p>
+    <ul v-if="item.language === 'zh-TW' && item.mods.length" class="current">
+      <li v-for="(mod, index) in (unresolvedZhTw ? item.mods : item.mods.filter(m => m.kind === 'implicit'))" :key="index">
         <span v-if="mod.tier !== undefined" class="tier">T{{ mod.tier }}</span>
         <span class="mod-lines">
           <span v-if="mod.nameLabel ?? mod.name">{{ mod.nameLabel ?? mod.name }}</span>

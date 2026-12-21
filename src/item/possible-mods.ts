@@ -1,5 +1,5 @@
 import type { FrenchData } from "./french";
-import { verifiedZhTwSuffix } from "./zh-tw";
+import { verifiedZhTwMods } from "./zh-tw";
 // Works out which modifiers can still roll in an item's free affix slots,
 // using the crafting rules: base tags, item level and mod groups.
 
@@ -224,10 +224,10 @@ export function currentModTiers(item: ParsedItem, data: ModData): (ModTier[] | u
   const baseName = findBaseName(item, data);
   const pool = baseName ? modPool(baseName, data) : [];
   const zhTw = item.language === "zh-TW";
-  const verified = zhTw ? verifiedZhTwSuffix(data) : undefined;
+  const verified = zhTw ? verifiedZhTwMods(item, data) : undefined;
   return item.mods.map((mod) => {
     const def = pool.find((d) => zhTw
-      ? d === verified && d.id === mod.canonicalId
+      ? d === verified?.get(mod)
       : d.kind === mod.kind && d.name === mod.name);
     if (!def) return undefined;
     const family = pool.filter((d) => d.kind === def.kind && d.type === def.type).sort((a, b) => b.level - a.level);
@@ -253,10 +253,7 @@ export function baseTiers(baseName: string, data: ModData): { name: string; base
 /** The bounded zh-TW slice can predict only when every copied modifier is verified. */
 export function hasSupportedAffixes(item: ParsedItem, data: ModData): boolean {
   if (item.language !== "zh-TW") return true;
-  const base = item.baseLabel ? data.bases[item.baseType] : undefined;
-  const suffix = verifiedZhTwSuffix(data);
-  return !!base && !!suffix && canSpawn(suffix, base) && item.isAdvancedCopy &&
-    item.mods.length === 1 && item.mods[0].canonicalId === suffix.id;
+  return !!verifiedZhTwMods(item, data);
 }
 
 export function possibleMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
@@ -305,7 +302,8 @@ function takenGroups(item: ParsedItem, pool: ModDef[]): Set<string> {
   for (const mod of item.mods) {
     if (mod.kind !== "prefix" && mod.kind !== "suffix") continue;
     for (const def of pool) {
-      if (def.kind === mod.kind && def.name === mod.name) def.groups.forEach((g) => taken.add(g));
+      const matches = item.language === "zh-TW" ? def.id === mod.canonicalId : def.kind === mod.kind && def.name === mod.name;
+      if (matches) def.groups.forEach((g) => taken.add(g));
     }
   }
   return taken;

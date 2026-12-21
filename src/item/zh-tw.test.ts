@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import advanced from "./fixtures/synthetic-zh-tw-advanced-quiver.txt?raw";
 import simple from "./fixtures/synthetic-zh-tw-simple-quiver.txt?raw";
-import english from "./fixtures/synthetic-en-advanced-quiver.txt?raw";
+import english from "./fixtures/synthetic-en-complete-quiver.txt?raw";
+import complete from "./fixtures/synthetic-zh-tw-complete-quiver.txt?raw";
+import confirmed from "../data/zh-tw-confirmed.json";
 import { modData, readItem } from "../mod-data";
 import { canPriceCheck } from "./gem-trade";
 import { currentModTiers, findBaseName, possibleMods, desecratedMods, bloodforgedMods } from "./possible-mods";
-import { parseItem, isSimpleCopy } from "./parser";
-import { resolveZhTw } from "./zh-tw";
+import { affixSlots, parseItem, isSimpleCopy } from "./parser";
+import { resolveZhTw, verifiedZhTwMods, type ZhTwCatalog } from "./zh-tw";
 
 // Original synthetic lines using observed clipboard syntax; no full player reports.
 const suffixLine = "有+22(21-23)%滿溢機率穿透一個目標";
@@ -48,14 +50,17 @@ describe("zh-TW clipboard", () => {
   });
 
   it("resolves the verified base and suffix to the same identities as synthetic English", () => {
-    const tw = readItem(advanced)!;
+    const tw = readItem(complete)!;
     const en = readItem(english)!;
     expect(findBaseName(tw, modData)).toBe(findBaseName(en, modData));
     expect(tw.itemClass).toBe(en.itemClass);
-    expect(tw.mods[0]).toMatchObject({
-      kind: en.mods[0].kind, name: en.mods[0].name, tier: en.mods[0].tier,
+    expect(tw).toMatchObject({ requiredLevel: 52, footer: ["持弓時才可裝備。"] });
+    expect(tw.mods[0]).toMatchObject({ kind: "implicit", canonicalId: "QuiverImplicitLifeGainPerTarget1" });
+    expect(tw.mods[1]).toMatchObject({
+      kind: en.mods[1].kind, name: en.mods[1].name, tier: en.mods[1].tier,
       canonicalId: "ArrowPierceChance4", nameLabel: "串起之", lines: [suffixLine],
     });
+    expect(affixSlots(tw)).toEqual({ prefixes: { used: 0, max: 1 }, suffixes: { used: 1, max: 1 } });
     expect(currentModTiers(tw, modData)).toEqual(currentModTiers(en, modData));
     expect(possibleMods(tw, modData)).toEqual(possibleMods(en, modData));
     expect(possibleMods(tw, modData)?.suffixes.some((mod) => mod.type === "ChanceToPierce")).toBe(false);
@@ -66,7 +71,6 @@ describe("zh-TW clipboard", () => {
     advanced.replace("+22(21-23)", "+23(24-26)"),
     advanced.replace("物品等級: 70", "物品等級: 60"),
     advanced.replace(suffixLine, "未查證的詞綴"),
-    advanced + '{ 後綴 "測試後綴"(階層：2) }\n未查證的詞綴\n',
   ])("leaves incompatible or conflicting text unresolved", (text) => {
     const item = readItem(text)!;
     expect(item.mods.every((mod) => mod.canonicalId === undefined)).toBe(true);
@@ -98,16 +102,73 @@ describe("zh-TW clipboard", () => {
 
   it("survives a data payload with no zh-TW field and fails closed for changed or duplicate defs", () => {
     const suffix = modData.mods.find((mod) => mod.id === "ArrowPierceChance4")!;
-    const retained = resolveZhTw(parseItem(advanced)!, { ...modData, generatedAt: "2099-01-01" });
-    expect(retained.mods[0].canonicalId).toBe(suffix.id);
+    const retained = resolveZhTw(parseItem(complete)!, { ...modData, generatedAt: "2099-01-01" });
+    expect(retained.mods[1].canonicalId).toBe(suffix.id);
+    expect(possibleMods(retained, modData)).toBeDefined();
     for (const mods of [
       modData.mods.filter((mod) => mod !== suffix),
       [...modData.mods, { ...suffix, id: "ambiguous-test-id" }],
       modData.mods.map((mod) => mod === suffix ? { ...mod, text: "Changed definition" } : mod),
     ]) {
       const refreshed = { ...modData, mods };
-      expect(resolveZhTw(parseItem(advanced)!, refreshed).mods[0].canonicalId).toBeUndefined();
+      expect(resolveZhTw(parseItem(complete)!, refreshed).mods[1].canonicalId).toBeUndefined();
       expect(possibleMods(retained, refreshed)).toBeUndefined();
     }
+  });
+});
+
+describe("zh-TW prediction coverage", () => {
+  it.each([
+    advanced,
+    complete.replace("2(2-3)生命", "4(2-3)生命"),
+    complete.replace("2(2-3)生命", "2.5(2-3)生命"),
+    complete.replace("{ 固定詞綴", "{ 未知固定詞綴"),
+    complete.replace("{ 後綴", "{ 未查證的後綴"),
+    complete.replace("持弓時才可裝備。", "未知的底材說明。"),
+    complete.replace("持弓時才可裝備。", ""),
+    complete.replace("持弓時才可裝備。", "{ 後綴 \"未確認\"(階層：1) }\n+11未知效果\n--------\n持弓時才可裝備。"),
+  ])("blocks missing, unfamiliar or malformed blocks", (text) => {
+    const item = readItem(text)!;
+    expect(possibleMods(item, modData)).toBeUndefined();
+  });
+
+  it("does not accept a matching implicit after the live base binding changes", () => {
+    const item = readItem(complete)!;
+    const data = { ...modData, bases: { ...modData.bases, "Sacral Quiver": {
+      ...modData.bases["Sacral Quiver"], tags: ["quiver"],
+    } } };
+    expect(possibleMods(item, data)).toBeUndefined();
+    expect(possibleMods(item, { ...modData, version: "unverified" })).toBeUndefined();
+    const unbound = { ...confirmed, bases: confirmed.bases.map((base) => ({ ...base, implicitIds: [] })) };
+    expect(resolveZhTw(parseItem(complete)!, modData, unbound).mods[0].canonicalId).toBeUndefined();
+  });
+
+  it("validates multiple independent affixes including a multi-line definition using synthetic input data", () => {
+    const affix = {
+      ...confirmed.affixes[0],
+      id: "SyntheticHybridPrefix", name: "Synthetic Hybrid", kind: "prefix",
+      family: "SyntheticHybrid", groups: ["SyntheticHybrid"], label: "測試複合", tier: 1, level: 40,
+      lines: [
+        { statId: "synthetic_first", en: "Gain (2-4) Test A", label: "測試甲+#", min: 2, max: 4, integer: true },
+        { statId: "synthetic_second", en: "Gain (4-6) Test B", label: "測試乙+#", min: 4, max: 6, integer: true },
+      ],
+    };
+    // This is structural test data, never a claim that these terms exist in the game.
+    const catalog: ZhTwCatalog = { ...confirmed, affixes: [...confirmed.affixes, affix] };
+    const data = { ...modData, mods: [...modData.mods, {
+      id: affix.id, name: affix.name, kind: "prefix" as const, domain: affix.domain, type: affix.family,
+      level: affix.level, text: affix.lines.map(({ en }) => en).join("\n"),
+      spawn: modData.mods.find(({ id }) => id === "ArrowPierceChance4")!.spawn,
+      groups: ["SyntheticHybrid"],
+    }] };
+    const text = complete.replace('{ 後綴', '{ 前綴 "測試複合"(階層：1) }\n測試甲+3(2-4)\n測試乙+5(4-6)\n--------\n{ 後綴');
+    const item = resolveZhTw(parseItem(text)!, data, catalog);
+    expect([...verifiedZhTwMods(item, data, catalog)!.values()].map(({ id }) => id)).toEqual([
+      "SyntheticHybridPrefix", "ArrowPierceChance4",
+    ]);
+    const duplicate = { ...catalog, affixes: [...catalog.affixes, { ...affix, id: "AmbiguousHybrid" }] };
+    expect(verifiedZhTwMods(item, data, duplicate)).toBeUndefined();
+    const incomplete = resolveZhTw(parseItem(text.replace("測試乙+5(4-6)\n", ""))!, data, catalog);
+    expect(verifiedZhTwMods(incomplete, data, catalog)).toBeUndefined();
   });
 });

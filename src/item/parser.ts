@@ -4,6 +4,7 @@
 // for display; french.ts then finds its English base and mod names.
 
 import { parseWeaponStats, type WeaponStats } from "./weapon";
+import confirmedZhTw from "../data/zh-tw-confirmed.json";
 import kalguuran from "../data/kalguuran-skills.json";
 
 export type ModKind = "prefix" | "suffix" | "implicit" | "unique" | "other";
@@ -78,6 +79,8 @@ export interface ParsedItem {
   /** Allocated notables outside the modifiers (Distorted Amulet). Anointed ones are in `enchants`. */
   allocations?: string[];
   mods: ParsedMod[];
+  /** Standalone equipment description copied after the modifiers. */
+  footer?: string[];
   /** Damage and attack speed, for weapons. */
   weapon?: WeaponStats;
   /** Armour, evasion and energy shield as shown (quality and the item's mods included). */
@@ -223,9 +226,16 @@ export function parseItem(text: string): ParsedItem | null {
   if(["Skill Gems","Support Gems"].includes(itemClass)) item.gem={kind:itemClass==="Support Gems"?"support":"skill"};
   if(item.gem?.kind==="skill" && kalguuran.skills.includes(item.baseType)) item.gem.kalguuran=true;
 
-  for (const section of sections.slice(1)) {
-    if (language === "zh-TW") parseZhTwSection(section, item, labels);
-    else parseSection(section, item, labels);
+  const lastSection = sections.length - 1 - [...sections].reverse().findIndex((section) => section.length > 0);
+  for (const [index, section] of sections.entries()) {
+    if (index === 0) continue;
+    if (language === "zh-TW") {
+      if (index === lastSection && section.length === 1 && confirmedZhTw.bases.some((base) => base.footer === section[0])) {
+        item.footer = section;
+      } else {
+        parseZhTwSection(section, item, labels);
+      }
+    } else parseSection(section, item, labels);
   }
   // The properties section comes first, before any modifier.
   if (sections[1] && !sections[1].some((l) => /^\{ /.test(l))) item.properties = [...sections[1]];
@@ -271,6 +281,7 @@ function parseZhTwSection(section: string[], item: ParsedItem, labels: Labels): 
     }
 
     const level = labels.itemLevel.exec(line);
+    const requirement = /^需求[:：] *等級 +(\d+)$/.exec(line);
     if (level) {
       item.itemLevel = Number(level[1]);
       mod = undefined;
@@ -279,7 +290,9 @@ function parseZhTwSection(section: string[], item: ParsedItem, labels: Labels): 
       mod = undefined;
     } else if (mod) {
       mod.lines.push(line);
-    } else if (!/^需求[:：] */.test(line)) {
+    } else if (requirement) {
+      item.requiredLevel = Number(requirement[1]);
+    } else {
       // Plain copy can contain aggregate stats. Keep the lines without guessing affix identities.
       mod = { kind: "other", tags: [], lines: [line] };
       item.mods.push(mod);
