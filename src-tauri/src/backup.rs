@@ -1,7 +1,7 @@
 //! Settings export and import (Options → Backup): every setting, or only the build profiles (to
-//! share map marks and item rules). Personal data — the trade-site login (POESESSID), the account
-//! name and the supporter code — is left out unless the user asks for it. Nothing of the file's
-//! content is logged.
+//! share map marks and item rules). Personal data — the account name and the supporter code
+//! — is left out unless the user asks for it. Nothing of the file's content is logged.
+//! A file of LazyPoe2 0.3.34 or before may hold a trade-site login: it is ignored.
 
 use std::sync::Mutex;
 
@@ -24,9 +24,9 @@ pub struct Backup {
     pub settings: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profiles: Option<Vec<MapProfile>>,
-    /// Only when the user chose to keep personal data.
+    /// The saved crafts and trades (saved.rs): added to the ones there, never in their place.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub poesessid: Option<String>,
+    pub saved: Option<serde_json::Value>,
 }
 
 /// What an import would bring, shown before it is applied.
@@ -36,8 +36,9 @@ pub struct ImportSummary {
     pub kind: String,
     pub version: String,
     pub profiles: Vec<String>,
-    pub login: bool,
     pub account: bool,
+    /// Saved crafts and trades in the file.
+    pub saved: usize,
 }
 
 /// The file picked, waiting for the user's "Apply".
@@ -59,17 +60,23 @@ pub fn build(app: &AppHandle, current: &Settings, profiles_only: bool, personal:
     // Local to this computer: not worth carrying over.
     copy.last_update_check = 0;
     copy.last_seen_version = String::new();
-    if personal {
-        backup.poesessid = crate::trade_session::get(app);
-    } else {
+    backup.saved = Some(crate::saved::export(app, if personal { None } else { Some(&current.trade.account) })?.into());
+    if !personal {
         copy.trade.account = String::new();
         copy.supporter = None;
     }
-    let mut value = serde_json::to_value(&copy).map_err(|e| e.to_string())?;
-    // The notepad is local only, including when exporting all settings.
-    value.as_object_mut().unwrap().remove("notepad");
-    backup.settings = Some(value);
+    backup.settings = Some(exported_settings(&copy)?);
     Ok(backup)
+}
+
+/// The settings as written to a file. The notepad and its screen notes (titles, lists, styles) are
+/// user text local to this device, left out even when exporting every setting.
+fn exported_settings(settings: &Settings) -> Result<serde_json::Value, String> {
+    let mut value = serde_json::to_value(settings).map_err(|e| e.to_string())?;
+    let object = value.as_object_mut().ok_or("settings are not an object")?;
+    object.remove("notepad");
+    object.remove("noteDetails");
+    Ok(value)
 }
 
 /// The settings once a backup is applied over `current`.
@@ -90,7 +97,9 @@ pub fn merged(current: &Settings, backup: &Backup) -> Result<Settings, String> {
     }
     let value = backup.settings.clone().ok_or("This file holds no settings.")?;
     let mut next: Settings = serde_json::from_value(value).map_err(|_| "This file's settings can't be read.".to_string())?;
+    next.migrate_keys();
     next.notepad = current.notepad.clone();
+    next.note_details = current.note_details.clone();
     next.last_update_check = current.last_update_check;
     next.last_seen_version = current.last_seen_version.clone();
     // Left out of the file: keep this computer's own.
@@ -111,17 +120,14 @@ pub fn parse(text: &str) -> Result<Backup, String> {
     }
     if backup.kind == "profiles" {
         backup.settings = None;
-        backup.poesessid = None;
+        backup.saved = None;
     }
     Ok(backup)
 }
 
-/// The POESESSID this backup will actually apply (only full backups with a valid hex session id).
-fn login_to_apply(backup: &Backup) -> Option<&str> {
-    if backup.kind != "all" {
-        return None;
-    }
-    backup.poesessid.as_deref().filter(|id| id.len() >= 16 && id.chars().all(|c| c.is_ascii_hexdigit()))
+/// The saved crafts and trades this backup will add.
+fn saved_to_apply(backup: &Backup) -> Vec<serde_json::Value> {
+    if backup.kind == "all" { crate::saved::importable(backup.saved.as_ref()) } else { Vec::new() }
 }
 
 /// Preview of what applying `backup` over `current` would change.
@@ -141,8 +147,8 @@ pub fn summarize(current: &Settings, backup: &Backup) -> Result<ImportSummary, S
         kind: backup.kind.clone(),
         version: backup.version.clone(),
         profiles: profiles.into_iter().map(|p| p.name).collect(),
-        login: login_to_apply(backup).is_some(),
         account,
+        saved: saved_to_apply(backup).len(),
     })
 }
 
@@ -186,57 +192,19 @@ pub fn import_apply(app: AppHandle, apply: bool) -> Result<(), String> {
     if !apply {
         return Ok(());
     }
-    settings::update_with_write(&app, |s| {
+    // First, as they only add: when it fails, nothing else changes; tried again, nothing comes twice.
+    crate::saved::import(&app, saved_to_apply(&backup))?;
+    settings::update(&app, |s| {
         *s = merged(s, &backup)?;
         Ok(())
-    }, |next| {
-        let Some(id) = login_to_apply(&backup) else { return settings::persist(&app, next); };
-        let previous = crate::trade_session::get(&app);
-        import_transaction(
-            || crate::trade_session::store(&app, Some(id.to_string())),
-            || settings::persist(&app, next),
-            || crate::trade_session::store(&app, previous),
-        )
     })?;
     crate::log::line(format!("Settings imported ({}).", backup.kind));
-    Ok(())
-}
-
-fn import_transaction(session: impl FnOnce() -> Result<(), String>, settings: impl FnOnce() -> Result<(), String>, rollback: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    session()?;
-    if let Err(error) = settings() {
-        return match rollback() {
-            Ok(()) => Err(error),
-            Err(_) => Err("Import failed and the previous login could not be restored. Check your saved login in Options.".into()),
-        };
-    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn import_failure_order_and_rollback() {
-        use std::cell::RefCell;
-        for (session_fails, settings_fails, rollback_fails, expected) in [
-            (true, false, false, vec!["session"]),
-            (false, true, false, vec!["session", "settings", "rollback"]),
-            (false, true, true, vec!["session", "settings", "rollback"]),
-            (false, false, false, vec!["session", "settings"]),
-        ] {
-            let calls = RefCell::new(Vec::new());
-            let result = import_transaction(
-                || { calls.borrow_mut().push("session"); if session_fails { Err("session failed".into()) } else { Ok(()) } },
-                || { calls.borrow_mut().push("settings"); if settings_fails { Err("settings failed".into()) } else { Ok(()) } },
-                || { calls.borrow_mut().push("rollback"); if rollback_fails { Err("synthetic failure".into()) } else { Ok(()) } },
-            );
-            assert_eq!(*calls.borrow(), expected);
-            assert_eq!(result.is_err(), session_fails || settings_fails);
-            if rollback_fails { assert!(result.unwrap_err().contains("could not be restored")); }
-        }
-    }
 
     fn profile(name: &str) -> MapProfile {
         MapProfile { name: name.into(), ..Default::default() }
@@ -266,11 +234,36 @@ mod tests {
     }
 
     #[test]
+    fn exports_leave_out_note_titles_and_content() {
+        let note = crate::note_overlay::NoteDetails { title: "Secret route".into(), show_title: true, ..Default::default() };
+        let settings = Settings { notepad: vec!["private text".into()], note_details: vec![note], ..Default::default() };
+        let value = exported_settings(&settings).unwrap();
+        let json = value.to_string();
+        assert!(!json.contains("Secret route") && !json.contains("private text"));
+        assert!(value.get("noteDetails").is_none() && value.get("notepad").is_none());
+    }
+
+    #[test]
     fn importing_settings_never_replaces_local_notepad() {
-        let current = Settings { notepad: vec!["  local ".into()], ..Default::default() };
+        let current = Settings { notepad: vec!["  local ".into()], note_details: vec![Default::default()], ..Default::default() };
         let foreign = Settings { notepad: vec!["foreign".into()], ..Default::default() };
         let backup = Backup { kind: "all".into(), settings: Some(serde_json::to_value(foreign).unwrap()), ..Default::default() };
-        assert_eq!(merged(&current, &backup).unwrap().notepad, current.notepad);
+        let next = merged(&current, &backup).unwrap();
+        assert_eq!(next.notepad, current.notepad);
+        assert_eq!(next.note_details, current.note_details);
+    }
+
+    #[test]
+    fn saved_crafts_and_trades_travel_with_a_full_backup_only() {
+        let settings = serde_json::to_value(Settings::default()).unwrap();
+        let entry = serde_json::json!({ "id": "a", "kind": "craft", "name": "Gloves", "data": {} });
+        let file = |kind: &str, saved: serde_json::Value| serde_json::json!({ "app": "LazyPoe2", "kind": kind, "settings": settings, "saved": saved }).to_string();
+        let count = |text: String| summarize(&Settings::default(), &parse(&text).unwrap()).unwrap().saved;
+        assert_eq!(count(file("all", serde_json::json!([entry, 5, { "id": "b" }]))), 1);
+        assert_eq!(count(file("profiles", serde_json::json!([entry]))), 0);
+        // A file from before them, or a damaged list: the settings still load.
+        assert_eq!(count(serde_json::json!({ "app": "LazyPoe2", "kind": "all", "settings": settings }).to_string()), 0);
+        assert_eq!(count(file("all", serde_json::json!("damaged"))), 0);
     }
 
     #[test]
@@ -281,57 +274,58 @@ mod tests {
     }
 
     #[test]
-    fn profiles_backup_strips_login_and_settings() {
+    fn profiles_backup_strips_settings() {
         let json = r#"{
             "app": "LazyPoe2",
             "version": "0.3.23",
             "kind": "profiles",
             "profiles": [{"name": "Monk"}],
-            "settings": {"language": "fr", "trade": {"account": "Other#9999"}},
-            "poesessid": "0123456789abcdef0123456789abcdef"
+            "settings": {"language": "fr", "trade": {"account": "Other#9999"}}
         }"#;
         let parsed = parse(json).unwrap();
         assert!(parsed.settings.is_none());
-        assert!(parsed.poesessid.is_none());
-        assert!(login_to_apply(&parsed).is_none());
 
         let current = Settings::default();
         let summary = summarize(&current, &parsed).unwrap();
         assert_eq!(summary.kind, "profiles");
         assert_eq!(summary.profiles, ["Monk"]);
-        assert!(!summary.login);
         assert!(!summary.account);
 
-        // Even if constructed directly without parse(), profiles backup never applies a login or account.
+        // Even if constructed directly without parse(), profiles backup never applies an account.
         let direct = Backup {
             app: "LazyPoe2".into(),
             kind: "profiles".into(),
             profiles: Some(vec![profile("Monk")]),
             settings: Some(serde_json::json!({"trade": {"account": "Other#9999"}})),
-            poesessid: Some("0123456789abcdef0123456789abcdef".into()),
             ..Default::default()
         };
-        assert!(login_to_apply(&direct).is_none());
         let direct_summary = summarize(&current, &direct).unwrap();
-        assert!(!direct_summary.login);
         assert!(!direct_summary.account);
     }
 
+    /// A full backup of 0.3.34, with the trade-site login of that time and the chat command.
     #[test]
-    fn full_backup_summary_matches_applicable_login() {
-        let current = Settings::default();
-        let valid = Backup {
-            app: "LazyPoe2".into(),
-            kind: "all".into(),
-            settings: Some(serde_json::to_value(&current).unwrap()),
-            poesessid: Some("0123456789abcdef0123456789abcdef".into()),
-            ..Default::default()
-        };
-        assert!(login_to_apply(&valid).is_some());
-        assert!(summarize(&current, &valid).unwrap().login);
-
-        let invalid = Backup { poesessid: Some("not-a-valid-hex-id".into()), ..valid };
-        assert!(login_to_apply(&invalid).is_none());
-        assert!(!summarize(&current, &invalid).unwrap().login);
+    fn an_old_backup_with_a_trade_login_still_loads_without_it() {
+        let json = r#"{
+            "app": "LazyPoe2",
+            "version": "0.3.34",
+            "kind": "all",
+            "settings": {
+                "language": "fr",
+                "chatCommands": true,
+                "shortcuts": {"hideout": {"code": "F6", "vk": 117, "modifiers": [], "label": "F6"}},
+                "trade": {"account": "Me#1234", "listings": 20}
+            },
+            "saved": [{"id": "a", "kind": "craft", "name": "Gloves", "data": {}}],
+            "poesessid": "0123456789abcdef0123456789abcdef"
+        }"#;
+        let parsed = parse(json).unwrap();
+        let summary = summarize(&Settings::default(), &parsed).unwrap();
+        assert_eq!((summary.account, summary.saved), (true, 1));
+        let next = merged(&Settings::default(), &parsed).unwrap();
+        assert_eq!((next.language.as_str(), next.trade.account.as_str(), next.trade.listings), ("fr", "Me#1234", 20));
+        assert!(next.chat_commands);
+        assert_eq!(next.shortcuts.hideout.code, "F6");
+        assert!(!serde_json::to_string(&parsed).unwrap().contains("0123456789abcdef"));
     }
 }

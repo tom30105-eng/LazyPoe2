@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
 // Wealth: what the Currency tabs are worth, read from the screen on each click on Refresh.
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -266,7 +267,7 @@ const defaultColor = computed(() => props.settings?.textColors?.priceBars ?? "#4
         <label v-if="tabs.length > 1"><input type="radio" name="wealth-tab" :checked="tab.id === selected" @change="select(tab.id)" />{{ tabName(tab.id) }}</label>
         <span v-else class="only">{{ tab.name }}</span>
         <button class="remove" :title="t('Remove {name}', { name: tabName(tab.id) })" :aria-label="t('Remove {name}', { name: tabName(tab.id) })" @click="ask(tab.id)">
-          <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+          <AppIcon name="x" />
         </button>
       </span>
       <form v-if="adding || !tabs.length" class="add" @submit.prevent="add">
@@ -329,7 +330,7 @@ const defaultColor = computed(() => props.settings?.textColors?.priceBars ?? "#4
               <tr>
                 <th v-for="c in COLUMNS" :key="c.by" scope="col" :aria-sort="ariaSort(view.sort, c.by)">
                   <button class="sort" :title="t('Sort by this column')" @click="remember({ sort: nextSort(view.sort, c.by) })">
-                    {{ t(c.title) }}<span class="arrow" aria-hidden="true">{{ view.sort?.by === c.by ? (view.sort.descending ? "▼" : "▲") : "" }}</span>
+                    {{ t(c.title) }}<span class="arrow" aria-hidden="true"><AppIcon v-if="view.sort?.by === c.by" :name="view.sort.descending ? 'chevron-down' : 'chevron-up'" /></span>
                   </button>
                 </th>
               </tr>

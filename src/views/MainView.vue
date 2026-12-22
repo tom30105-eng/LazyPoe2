@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "../components/AppIcon.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { applyLanguage, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
@@ -48,7 +49,11 @@ const playedReturn = createPlayedReturn(
 );
 watch([wealthOpen, optionsOpen, helpOpen], () => playedReturn.cancel(), { flush: "sync" });
 const notepadOpen = ref(false);
-function openNotepad() {
+/** The note to open for editing (double-click on a screen note); `seq` refocuses the same note again. */
+const noteToEdit = ref<{ index: number; seq: number }>();
+function openNotepad(event?: { payload?: unknown }) {
+  const index = event?.payload;
+  if (typeof index === "number" && Number.isInteger(index) && index >= 0) noteToEdit.value = { index, seq: (noteToEdit.value?.seq ?? 0) + 1 };
   openedFrom = null;
   optionsOpen.value = false;
   helpOpen.value = false;
@@ -184,10 +189,10 @@ onUnmounted(() => {
   <main class="container">
     <!-- Wealth and Notepad are left through the title bar's back arrow, so their buttons only show elsewhere. -->
     <template v-if="!wealthOpen && !notepadOpen">
-    <button class="wealth-access" @click="wealthOpen = true; optionsOpen = false; helpOpen = false"><svg style="width:1em;height:1em;vertical-align:middle;fill:none;stroke:currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11V9a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v2M3 11h18v9H3zM10 11v3h4v-3M12 14v1" /></svg> {{ t("Wealth") }}</button>
-    <button class="wealth-access" @click="openNotepad()"><svg style="width:1em;height:1em;vertical-align:middle;fill:none;stroke:currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5" /></svg> {{ t("Notepad") }}</button>
+    <button class="wealth-access" @click="wealthOpen = true; optionsOpen = false; helpOpen = false"><AppIcon name="vault" /> {{ t("Wealth") }}</button>
+    <button class="wealth-access" @click="openNotepad()"><AppIcon name="notebook-pen" /> {{ t("Notepad") }}</button>
     </template>
-    <NotepadPanel v-if="notepadOpen && settings" :settings="settings" @saved="settings = $event" />
+    <NotepadPanel v-if="notepadOpen && settings" :settings="settings" :focus-note="noteToEdit" @saved="settings = $event" />
     <WealthPanel v-else-if="wealthOpen" :settings="settings" :pinned="pinned" @played-sending="playedReturn.begin()" @played-finished="playedReturn.finish()" @chat-options="optionsSearch = { text: t('Send /played') }; optionsOpen = true" />
     <template v-else>
     <div v-if="debugState.recording" class="recording-banner">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
 // The options: one section each, collapsible (click its title) and in the order the user likes
 // (arrows on the title, drag a title onto another, or right-click it). Saved in the settings.
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch, type Component } from "vue";
@@ -274,8 +275,8 @@ watch(
     <template v-if="found">
       <span v-if="results.length" class="count">{{ current + 1 }} / {{ results.length }}</span>
       <span v-else class="count">{{ t("Nothing found") }}</span>
-      <button v-if="results.length > 1" class="nav" :title="t('Previous result (Shift + Enter)')" @click="goTo(current - 1)">▲</button>
-      <button v-if="results.length > 1" class="nav" :title="t('Next result (Enter)')" @click="goTo(current + 1)">▼</button>
+      <button v-if="results.length > 1" class="nav" :title="t('Previous result (Shift + Enter)')" @click="goTo(current - 1)"><AppIcon name="chevron-up" /></button>
+      <button v-if="results.length > 1" class="nav" :title="t('Next result (Enter)')" @click="goTo(current + 1)"><AppIcon name="chevron-down" /></button>
     </template>
   </div>
   <div v-if="foundSections.length > 1" class="found-sections">
@@ -286,7 +287,7 @@ watch(
     <p class="tip customize-help">{{ t("Choose which sections appear in Options.") }}</p>
     <div class="customize-actions">
       <button :aria-expanded="customizing" aria-controls="options-customization" @click="customizing = !customizing">
-        <span class="chevron" aria-hidden="true">{{ customizing ? "▾" : "▸" }}</span>{{ t("Customize sections") }}
+        <span class="chevron" aria-hidden="true"><AppIcon :name="customizing ? 'chevron-down' : 'chevron-right'" /></span>{{ t("Customize sections") }}
       </button>
       <button @click="query = ''; save({ optionsHidden: [] })">{{ t("Show all sections") }}</button>
     </div>
@@ -323,12 +324,12 @@ watch(
       @dragleave="over === s.id && (over = null)"
       @drop.prevent="drop(s.id)"
     >
-      <span class="chevron" aria-hidden="true">{{ open(s.id) ? "▾" : "▸" }}</span>
+      <span class="chevron" aria-hidden="true"><AppIcon :name="open(s.id) ? 'chevron-down' : 'chevron-right'" /></span>
       <!-- The tooltip on the title only: the arrows have their own. -->
       <h2 :title="t(isCollapsed(s.id) ? 'Expand' : 'Collapse')">{{ t(s.title) }}<span v-if="s.id === 'experimental'" class="badge">{{ t("beta") }}</span></h2>
       <span class="arrows">
-        <button :disabled="i === 0" :title="t('Move up')" @click.stop="move(s.id, 'up')">▲</button>
-        <button :disabled="i === ordered.length - 1" :title="t('Move down')" @click.stop="move(s.id, 'down')">▼</button>
+        <button :disabled="i === 0" :title="t('Move up')" @click.stop="move(s.id, 'up')"><AppIcon name="chevron-up" /></button>
+        <button :disabled="i === ordered.length - 1" :title="t('Move down')" @click.stop="move(s.id, 'down')"><AppIcon name="chevron-down" /></button>
       </span>
     </header>
     <div v-show="open(s.id)" :ref="(el) => (bodies[s.id] = el as HTMLElement | null)" class="option-body">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
 // Currency, essences, fragments, soul cores, runes…: items traded by name.
 // Alt + V: poe.ninja's price (one, the stack), its last 7 days and its volume.
 // Alt + F (sellers): also the trade site's exchange offers, cheapest first, as the price check.
@@ -7,8 +8,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ParsedItem } from "../item/parser";
 import { exchangeOffers, exchangeQuery, exchangeUrl, sortOffers, type Offer } from "../item/market";
-import { age, currencyIcon, currencyName, errorText } from "../item/listing";
-import { formatPrice, ninjaUrl, priceLabel, prices, valueLabel } from "../prices";
+import ExchangeOffers from "./ExchangeOffers.vue";
+import { errorText } from "../item/listing";
+import { isOwnAccount } from "../item/trade-listing";
+import { LEAGUE_UNKNOWN } from "../league";
+import { ninjaUrl, priceLabel, prices, valueLabel } from "../prices";
 import { modData } from "../mod-data";
 import type { TradeOptions } from "../item/trade";
 import { t } from "../i18n";
@@ -22,7 +26,9 @@ const props = defineProps<{
   sellers: boolean;
   options?: Partial<TradeOptions>;
 }>();
-const emit = defineEmits<{ layout: [] }>();
+const emit = defineEmits<{ layout: [];
+  /** Advanced Trading, on its bulk exchange. */
+  advanced: [] }>();
 const layout = () => nextTick(() => emit("layout"));
 
 /** This item's page on poe.ninja, in the prices' league. */
@@ -30,7 +36,7 @@ const ninjaPage = computed(() => ninjaUrl(props.name));
 const units = computed(() => (props.units?.length ? props.units : ["exalted", "divine"]));
 const one = computed(() => priceLabel(props.name, units.value));
 const stack = computed(() => (props.item.stackSize && props.item.stackSize > 1 ? priceLabel(props.name, units.value, props.item.stackSize) : ""));
-const exchange = computed(() => exchangeUrl(props.name, modData, props.league, props.options?.saleType));
+const exchange = computed(() => props.league && exchangeUrl(props.name, modData, props.league, props.options?.saleType));
 
 // --- Last 7 days (poe.ninja) -------------------------------------------------------------------
 const trend = computed(() => prices.snapshot?.trends?.[props.name]);
@@ -57,23 +63,17 @@ const offers = ref<Offer[] | null>(null);
 const total = ref(0);
 const loading = ref(false);
 const error = ref("");
-const loggedIn = ref(false);
-invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
-const travelled = ref<Record<string, string>>({});
-/** "Name#1234" or "Name": the user's own offers are left out. */
-const own = computed(() => props.options?.account?.trim().toLowerCase() ?? "");
-const isOwn = (account: string) => {
-  if (!own.value) return false;
-  const a = account.toLowerCase();
-  return own.value.includes("#") ? a === own.value : a.replace(/#\d+$/, "") === own.value;
-};
-
 let sellerGeneration = 0;
 onUnmounted(() => { sellerGeneration++; });
 async function loadSellers() {
   const mine = ++sellerGeneration;
   const id = modData.exchange?.[props.name];
   if (!id) return;
+  // Searched once the league is known (watched below).
+  if (!props.league) {
+    error.value = t(LEAGUE_UNKNOWN);
+    return layout();
+  }
   loading.value = true;
   error.value = "";
   try {
@@ -84,34 +84,13 @@ async function loadSellers() {
     if (mine !== sellerGeneration) return;
     total.value = answer.total ?? 0;
     const wanted = props.options?.listings === 20 ? 20 : 10;
-    offers.value = sortOffers(exchangeOffers(answer).filter((o) => !isOwn(o.account)), prices.snapshot?.league === props.league ? prices.snapshot.units : {}).slice(0, wanted);
+    offers.value = sortOffers(exchangeOffers(answer).filter((o) => !isOwnAccount(o.account, props.options?.account)), prices.snapshot?.league === props.league ? prices.snapshot.units : {}).slice(0, wanted);
   } catch (e) {
     if (mine !== sellerGeneration) return;
     error.value = errorText(e);
   } finally {
     if (mine !== sellerGeneration) return;
     loading.value = false;
-    layout();
-  }
-}
-
-/** Travel to the seller's hideout, as the trade site's button (one click, one request). */
-async function travel(o: Offer) {
-  if (!loggedIn.value || !o.hideoutToken) {
-    error.value = loggedIn.value
-      ? t("This seller can't be visited from here: open the exchange on the trade site.")
-      : t("To travel to hideouts from here, add your pathofexile.com login in Options → Price check.");
-    layout();
-    return;
-  }
-  travelled.value[o.id] = "…";
-  try {
-    await invoke("trade_travel", { token: o.hideoutToken });
-    travelled.value[o.id] = t("Travelling…");
-    await invoke("hide_overlay");
-  } catch (e) {
-    travelled.value[o.id] = "";
-    error.value = errorText(e);
     layout();
   }
 }
@@ -125,7 +104,6 @@ watch(
     offers.value = null;
     total.value = 0;
     error.value = "";
-    travelled.value = {};
     if (sellers) loadSellers();
     layout();
   },
@@ -161,7 +139,7 @@ watch([one, stack, sparkline], layout);
       </p>
       <p class="source">
         <a v-if="ninjaPage" :href="ninjaPage" :title="t('Open this item on poe.ninja')" @click.prevent="openUrl(ninjaPage)"
-          >{{ t("Price on poe.ninja ({league})", { league: prices.snapshot?.league ?? league }) }} ↗</a
+          >{{ t("Price on poe.ninja ({league})", { league: prices.snapshot?.league ?? league }) }} <AppIcon name="external-link" /></a
         >
         <template v-else>{{ t("Price on poe.ninja ({league})", { league: prices.snapshot?.league ?? league }) }}</template>
       </p>
@@ -173,37 +151,14 @@ watch([one, stack, sparkline], layout);
       <p v-if="loading" class="total">{{ t("Searching…") }}</p>
       <template v-else-if="offers">
         <p class="total">{{ t("{n} sellers on the exchange", { n: total.toLocaleString() }) }}</p>
-        <table v-if="offers.length">
-          <tr v-for="o in offers" :key="o.id">
-            <td class="amount" :title="t('{pay} {currency} for {get}', { pay: o.pay, currency: currencyName(o.currency), get: o.get })">
-              {{ formatPrice(o.price) }}
-            </td>
-            <td class="currency"><img v-if="currencyIcon(o.currency)" :src="currencyIcon(o.currency)" alt="" />{{ currencyName(o.currency) }}</td>
-            <td class="stock" :title="t('In stock')">×{{ o.stock.toLocaleString() }}</td>
-            <td class="age">{{ age(o.indexed) }}</td>
-            <td class="seller" :title="o.seller">{{ o.seller }}</td>
-            <td class="go">
-              <span v-if="travelled[o.id]" class="travelled">{{ travelled[o.id] }}</span>
-              <button
-                v-else
-                class="hideout"
-                :class="{ off: !loggedIn || !o.hideoutToken }"
-                :title="t(loggedIn ? 'Travel to the seller\'s hideout (with your trade-site login)' : 'Travel to the seller\'s hideout: needs your pathofexile.com login (Options → Price check)')"
-                @click="travel(o)"
-              >
-                <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-                  <path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-5.5h4V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-                </svg>
-              </button>
-            </td>
-          </tr>
-        </table>
+        <ExchangeOffers v-if="offers.length" :offers="offers" />
       </template>
     </section>
 
     <div class="actions">
       <button v-if="sellers && offers && !loading" @click="loadSellers">{{ t("Search again") }}</button>
-      <button v-if="exchange" @click="openUrl(exchange)">{{ t("Exchange on the trade site") }} ↗</button>
+      <button :title="t('Every option of the bulk exchange')" @click="emit('advanced')">{{ t("Advanced Trading") }}</button>
+      <button v-if="exchange" @click="openUrl(exchange)">{{ t("Exchange on the trade site") }} <AppIcon name="external-link" /></button>
     </div>
   </section>
 </template>
@@ -229,15 +184,4 @@ h2 { margin: 0; color: #e8e2d0; font-size: 1.1em; }
 .prices { margin-top: 0.4rem; border-top: 1px solid #3a342a; padding-top: 0.3rem; }
 .prices .total { margin: 0 0 0.2rem; color: #c9c2ad; font-size: 0.85em; }
 .prices .error { margin: 0; color: #ff8a7a; font-size: 0.85em; }
-.prices table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
-.prices td { padding: 0.12rem 0.25rem; border-bottom: 1px solid #241f18; color: #c9c2ad; }
-.prices .amount { text-align: right; color: #e8e2d0; font-weight: 600; width: 3.5rem; }
-.prices .currency { white-space: nowrap; }
-.prices .currency img { width: 1.4em; height: 1.4em; vertical-align: middle; margin-right: 0.25rem; }
-.prices .stock, .prices .age { color: #8a8170; white-space: nowrap; }
-.prices .seller { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a59e8a; }
-.prices .go { width: 2rem; text-align: right; white-space: nowrap; }
-.prices .go button { background: #1e1a15; color: #e8c477; border: 1px solid #3a342a; border-radius: 3px; cursor: pointer; padding: 0.1rem 0.3rem; line-height: 1; }
-.prices .go .hideout.off { opacity: 0.45; }
-.prices .travelled { color: #2fd6a6; font-size: 0.85em; }
 </style>

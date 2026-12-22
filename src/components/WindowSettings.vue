@@ -4,10 +4,16 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
 import { language, t } from "../i18n";
+import { normalizeTheme } from "../theme";
 import ZhTwPreviewSettings from "./ZhTwPreviewSettings.vue";
 import LanguagePicker from "./LanguagePicker.vue";
 
 const settings = ref<Settings | null>(null);
+
+async function toggleQuitWithGame() {
+  if (!settings.value) return;
+  settings.value = await saveSettings({ quitWithGame: !settings.value.quitWithGame });
+}
 
 async function update(change: Partial<Settings["hotCorner"]>) {
   if (!settings.value) return;
@@ -29,7 +35,15 @@ onUnmounted(() => unlisten?.());
 </script>
 
 <template>
-  <section class="window-settings">
+  <section v-if="settings" class="window-settings">
+    <h2>{{ t("Theme") }}</h2>
+    <label>{{ t("Theme") }}
+      <select class="theme-select" :value="normalizeTheme(settings.theme)" @change="saveSettings({ theme: ($event.target as HTMLSelectElement).value as Settings['theme'] })">
+        <option value="amethyst">{{ t("Amethyst and gold") }}</option>
+        <option value="minimal">{{ t("Minimal") }}</option>
+      </select>
+    </label>
+    <p class="help">{{ t("Changes all windows immediately. Screen note styles and item colors stay yours.") }}</p>
     <h2>{{ t("Language") }}</h2>
     <LanguagePicker />
     <p v-if="settings?.language === 'es'" class="help">{{ t("The names of items, currencies and modifiers stay in English for now.") }}</p>
@@ -43,6 +57,13 @@ onUnmounted(() => unlisten?.());
       <span>
         <span class="name">{{ t("Start with Windows") }}</span>
         <span class="help">{{ t("Off") }}</span>
+      </span>
+    </label>
+    <label class="check">
+      <input type="checkbox" :checked="settings.quitWithGame" @change="toggleQuitWithGame" />
+      <span>
+        <span class="name">{{ t("Quit LazyPoe2 when Path of Exile 2 closes") }}</span>
+        <span class="help">{{ t("After the game has run, LazyPoe2 quits once it stays closed for 10 seconds, so a restart doesn't count.") }}</span>
       </span>
     </label>
     <label class="check">
@@ -73,6 +94,8 @@ onUnmounted(() => unlisten?.());
 </template>
 
 <style scoped>
+.theme-select { background:#211c16; color:#e8e2d0; border:1px solid #6b604c; border-radius:3px; padding:.35rem .5rem; margin-left:.5rem; max-width:100%; }
+.theme-select:focus-visible { outline:2px solid #c9aa71; outline-offset:2px; }
 .window-settings { margin-top: 1.2rem; }
 h2 { font-size: 1.1rem; color: #d8b36a; margin: 0 0 0.4rem; }
 h2.next { margin-top: 1rem; }

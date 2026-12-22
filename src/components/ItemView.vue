@@ -90,7 +90,7 @@ const emit = defineEmits<{
   rules: [rules: ItemRules];
   saveGear: [slot: string, text: string | null];
   /** The item's colours for the overlay's title bar or border: its most frequent tier mark, its verdict. */
-  frame: [colours: { grade?: string; score?: string }];
+  frame: [colours: { grade?: string; score?: string } | null];
 }>();
 
 // Gear score: the sum of the modifiers' points by the profile's rules, with its verdict.
@@ -684,7 +684,7 @@ watch(
   (colours) => emit("frame", colours),
   { immediate: true, deep: true },
 );
-onUnmounted(() => emit("frame", {}));
+onUnmounted(() => emit("frame", null));
 
 // The name's height: a coloured title bar keeps the currency bar under it (OverlayView's CSS).
 const head = ref<HTMLElement>();

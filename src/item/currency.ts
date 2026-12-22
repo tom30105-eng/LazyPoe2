@@ -3,7 +3,7 @@ import { canBeRare, isDesecrated, maxAffixes, type ParsedItem } from "./parser";
 import type { AffixKind, EssenceDef, ModFamily, ModTier, PossibleMods } from "./possible-mods";
 
 /** Currency icons from the official CDN (as listed by the public trade API's static data). */
-const CDN = "https://web.poecdn.com/gen/image/";
+export const CDN = "https://web.poecdn.com/gen/image/";
 const ICONS = new Proxy({} as Record<string, string>, { get: (_, name: string) => modData.icons[name] });
 /** Icon of an essence, omen or abyssal bone, by name (built from the trade API's static data). */
 export const iconByName = (name: string, fallback = "Omen of Sinistral Exaltation") =>
@@ -182,11 +182,11 @@ export const CURRENCIES: CurrencyDef[] = [
 // level 35 or less), Bloodmarks replace a suffix with an exclusive Bloodforged modifier (one per
 // item). An item with a Fractured modifier can't be marked.
 
-type ReforgeSlot = "weapon" | "armour" | "belt" | "amulet" | "ring" | "jewel";
+export type ReforgeSlot = "weapon" | "armour" | "belt" | "amulet" | "ring" | "jewel";
 const ARMOUR_CLASSES = ["Body Armour", "Helmet", "Gloves", "Boots", "TowerShield", "Targe", "CrestShield", "Buckler", "Focus"];
 const NOT_WEAPONS = ["Amulet", "Ring", "Belt", "Jewel", "Map", "LifeFlask", "ManaFlask", "UtilityFlask", "TowerAugmentation", ...ARMOUR_CLASSES];
 
-function reforgeSlot(itemClass: string | undefined): ReforgeSlot | undefined {
+export function reforgeSlot(itemClass: string | undefined): ReforgeSlot | undefined {
   if (!itemClass) return undefined;
   if (ARMOUR_CLASSES.includes(itemClass)) return "armour";
   if (itemClass === "Belt") return "belt";
@@ -202,7 +202,7 @@ const IRON = { normal: ["Crimson Iron"], greater: ["Sanguine Iron"], perfect: ["
 const HIDE = { normal: ["Scarlet Hide"], greater: ["Incurable Hide"], perfect: ["Undying Hide"], upgrading: ["Sanguar Thread"] };
 const GOLD = { normal: ["Vermilion Gold"], greater: ["Auric Gold"], perfect: ["Eternal Gold"], upgrading: ["Sanguar Oil"] };
 /** Materials for each kind of item, by grade. */
-const REFORGE_MATERIALS: Record<ReforgeSlot, Partial<Record<Grade, string[]>>> = {
+export const REFORGE_MATERIALS: Record<ReforgeSlot, Partial<Record<Grade, string[]>>> = {
   weapon: { ...IRON, bloodmark: ["Bloodvial of Komaki"] },
   armour: { ...HIDE, bloodmark: ["Bloodvial of Eldra"] },
   belt: { ...HIDE, bloodmark: ["Bloodvial of Sevira"] },
@@ -228,7 +228,7 @@ export function gradesFor(currency: CurrencyDef, itemClass: string | undefined):
 // --- Omens: change what the next currency of a kind does --------------------------------------
 
 /** Omens that change a crafting currency, by currency (names without "Omen of "). */
-const OMENS_BY_CURRENCY: Partial<Record<CurrencyId, string[]>> = {
+export const OMENS_BY_CURRENCY: Partial<Record<CurrencyId, string[]>> = {
   exalted: ["Sinistral Exaltation", "Dextral Exaltation", "Greater Exaltation", "Homogenising Exaltation", "Catalysing Exaltation"],
   regal: ["Sinistral Coronation", "Dextral Coronation", "Homogenising Coronation"],
   alch: ["Sinistral Alchemy", "Dextral Alchemy"],
@@ -243,7 +243,7 @@ const OMENS_BY_CURRENCY: Partial<Record<CurrencyId, string[]>> = {
 };
 
 /** GGG 0.3.0 / 0.4.0: no longer obtainable. Keep legacy definitions for old items. */
-const LEGACY_OMENS = new Set([
+export const LEGACY_OMENS = new Set([
   "Omen of Greater Annulment", "Omen of Dextral Alchemy", "Omen of Sinistral Alchemy",
   "Omen of Dextral Coronation", "Omen of Sinistral Coronation",
   "Omen of Homogenising Coronation", "Omen of Homogenising Exaltation",
@@ -357,7 +357,7 @@ export interface CurrencyContext {
 const MAGIC_ESSENCE_TIERS: EssenceDef["tier"][] = ["lesser", "normal", "greater"];
 
 /** Abyssal bone for an item class: Jawbone (weapons, quivers), Rib (armour), Collarbone (jewellery)… */
-function boneFor(itemClass: string | undefined): { kind: string; grades: Grade[] } | undefined {
+export function boneFor(itemClass: string | undefined): { kind: string; grades: Grade[] } | undefined {
   if (!itemClass) return undefined;
   const all: Grade[] = ["gnawed", "preserved", "ancient"];
   if (["Amulet", "Ring", "Belt"].includes(itemClass)) return { kind: "Collarbone", grades: all };
@@ -378,7 +378,7 @@ export function minModLevel(currency: CurrencyDef, grade: Grade): number {
 }
 
 /** Keeps the tiers a currency of this grade can roll; drops families left without any. */
-function filterByLevel(families: ModFamily[], minLevel: number): ModFamily[] {
+export function filterByLevel(families: ModFamily[], minLevel: number): ModFamily[] {
   if (minLevel === 0) return families;
   return families
     .map((f) => ({ ...f, tiers: f.tiers.filter((t) => t.level >= minLevel) }))

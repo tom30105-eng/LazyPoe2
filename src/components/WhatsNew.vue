@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
 // "What's new": once, the first time an updated version starts. The main window opens for it.
 // It lists the last 10 releases, the ones new since the last time marked as such.
 import { onMounted, onUnmounted, ref } from "vue";
@@ -82,7 +83,7 @@ onMounted(async () => {
         </section>
       </article>
       <div class="buttons">
-        <a class="all" href="#" @click.prevent="openUrl(RELEASES_URL)">{{ t("Every update on GitHub") }} ↗</a>
+        <a class="all" href="#" @click.prevent="openUrl(RELEASES_URL)">{{ t("Every update on GitHub") }} <AppIcon name="external-link" /></a>
         <button class="accent" @click="close">{{ t("Got it") }}</button>
       </div>
     </div>

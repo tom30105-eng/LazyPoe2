@@ -1,9 +1,13 @@
 //! Price labels drawn over the game, beside the lines a screen read found (the Runeshape
-//! tome's runes…): a transparent window the mouse goes through, kept until those lines leave
-//! the screen. Nothing is sent to the game.
+//! tome's runes…): a transparent window the mouse goes through, hidden as soon as the
+//! player presses a key, clicks or scrolls (the page may have changed), after `SHOWN_FOR`, or when
+//! the game is no longer in front. The screen is never captured from here: one key press, one
+//! capture (lib.rs). Nothing is sent to the game.
 
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 static SESSION: AtomicU64 = AtomicU64::new(0);
 pub fn begin_session() -> u64 { SESSION.fetch_add(1, Ordering::SeqCst) + 1 }
 pub fn session_current(session: u64) -> bool { SESSION.load(Ordering::SeqCst) == session }
@@ -17,6 +21,48 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::{ocr, win};
 
 pub const LABELS: &str = "labels";
+
+/// How long the labels stay: time to read a list, without staying long over another page.
+const SHOWN_FOR: Duration = Duration::from_secs(10);
+static SHOWN: AtomicBool = AtomicBool::new(false);
+
+/// The player pressed a key, clicked or scrolled since the last screen read began. Only that: not
+/// which key, nor how many times.
+static INPUT_SEEN: AtomicBool = AtomicBool::new(false);
+/// When labels last left the screen.
+static CLEARED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Called by the input hooks: a single atomic write, the hiding is done by the labels' own thread.
+pub fn note_input() {
+    INPUT_SEEN.store(true, Ordering::SeqCst);
+}
+
+pub fn input_seen() -> bool {
+    INPUT_SEEN.load(Ordering::SeqCst)
+}
+
+/// A new screen read: the labels of the last one go first, and the input is watched from now on.
+pub fn start_read(app: &AppHandle) -> u64 {
+    if SHOWN.load(Ordering::SeqCst) {
+        hide_labels(app.clone());
+    }
+    INPUT_SEEN.store(false, Ordering::SeqCst);
+    begin_session()
+}
+
+/// Labels left the screen so recently that a capture could still hold them.
+pub fn just_cleared() -> bool {
+    CLEARED.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at.elapsed() < Duration::from_millis(60))
+}
+
+fn must_hide(shown_for: Duration, game_focused: bool, input: bool) -> bool {
+    input || shown_for >= SHOWN_FOR || !game_focused
+}
+
+/// The labels of a read may be shown: no newer read nor cancellation, and the page it read is untouched.
+fn may_show(current: bool, game_focused: bool, input: bool) -> bool {
+    current && !must_hide(Duration::ZERO, game_focused, input)
+}
 
 /// One label: its text at the right of a line read, in screen pixels.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -49,8 +95,6 @@ pub struct Area {
 struct LabelsEvent {
     /// Positions relative to the labels window (the game's client area).
     labels: Vec<Label>,
-    /// The lines' area, for the window to check they're still there; screen pixels.
-    watch: Option<Area>,
     /// The names read, to find them again.
     names: Vec<String>,
 }
@@ -61,15 +105,14 @@ fn hwnd(window: &WebviewWindow) -> Option<HWND> {
 
 /// Shows the labels over the game window, the mouse going through them.
 #[tauri::command]
-pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area, names: Vec<String>, session: u64) -> Result<(), String> {
-    if !session_current(session) || !win::is_game_focused() { return Err("expired screen read".into()); }
-    let reference = signature(&ocr::capture(win::Rect { left: watch.x, top: watch.y, width: watch.width, height: watch.height })?);
+pub fn show_labels(app: AppHandle, labels: Vec<Label>, names: Vec<String>, session: u64) -> Result<(), String> {
+    if !may_show(session_current(session), win::is_game_focused(), input_seen()) { return Err("expired screen read".into()); }
     let window = app.get_webview_window(LABELS).ok_or("labels window missing")?;
     let game = win::game_client_rect().ok_or("no game window")?;
     window.set_size(PhysicalSize::new(game.width, game.height)).map_err(|e| e.to_string())?;
     window.set_position(PhysicalPosition::new(game.left, game.top)).map_err(|e| e.to_string())?;
     let relative = labels.into_iter().map(|l| Label { x: l.x - game.left, y: l.y - game.top, ..l }).collect();
-    let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: relative, watch: Some(watch), names });
+    let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: relative, names });
     let hwnd = hwnd(&window).ok_or("no labels window handle")?;
     // SAFETY: a live window handle of this app. Click-through (transparent to the mouse) and
     // never activated: the game keeps the focus and every click.
@@ -82,16 +125,23 @@ pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area, names: Vec<S
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
-    let watcher = app.clone();
+    SHOWN.store(true, Ordering::SeqCst);
+    // Cancelled meanwhile: nothing would hide them later.
+    if !session_current(session) {
+        hide_labels(app);
+        return Err("expired screen read".into());
+    }
+    let since = Instant::now();
     std::thread::spawn(move || {
-        let mut changed = 0;
         while session_current(session) {
-            std::thread::sleep(std::time::Duration::from_millis(250));
-            if !session_current(session) { return; }
-            let unchanged = win::is_game_focused() && ocr::capture(win::Rect { left: watch.x, top: watch.y, width: watch.width, height: watch.height })
-                .map(|image| signature_difference(&reference, &signature(&image)) < 8.0).unwrap_or(false);
-            changed = if unchanged { 0 } else { changed + 1 };
-            if changed >= 2 && session_current(session) { hide_labels(watcher); return; }
+            if must_hide(since.elapsed(), win::is_game_focused(), input_seen()) {
+                // Unless a new read began just now: it isn't cancelled.
+                if end_session(session) {
+                    clear(&app);
+                }
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(15));
         }
     });
     crate::debug::line("[labels] shown");
@@ -101,13 +151,27 @@ pub fn show_labels(app: AppHandle, labels: Vec<Label>, watch: Area, names: Vec<S
 #[tauri::command]
 pub fn hide_labels(app: AppHandle) {
     begin_session();
+    clear(&app);
+}
+
+/// Ends this session; false when it isn't the current one anymore.
+fn end_session(session: u64) -> bool {
+    SESSION.compare_exchange(session, session + 1, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+}
+
+/// Takes the labels off the screen.
+fn clear(app: &AppHandle) {
+    let was_shown = SHOWN.swap(false, Ordering::SeqCst);
     let _ = app.emit("ocr-cancelled", ());
     if let Some(window) = app.get_webview_window(LABELS) {
         if let Some(hwnd) = hwnd(&window) {
             // SAFETY: a live window handle of this app.
             let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
         }
-        let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: Vec::new(), watch: None, names: Vec::new() });
+        if was_shown {
+            *CLEARED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        }
+        let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: Vec::new(), names: Vec::new() });
         crate::debug::line("[labels] hidden");
     }
 }
@@ -132,37 +196,39 @@ pub async fn read_region(area: Area) -> Result<RegionRead, String> {
     Ok(RegionRead { focused: false, lines: Vec::new() })
 }
 
-fn signature(image: &ocr::Image) -> Vec<u8> {
-    let mut sums = vec![0u64; 24 * 24];
-    let mut counts = vec![0u64; 24 * 24];
-    let (w, h) = (image.width.max(1), image.height.max(1));
-    for y in (0..h).step_by(2) {
-        for x in (0..w).step_by(2) {
-            let cell = (y * 24 / h * 24 + x * 24 / w) as usize;
-            let i = ((y * w + x) * 4) as usize;
-            sums[cell] += (image.pixels[i] as u64 * 29 + image.pixels[i+1] as u64 * 150 + image.pixels[i+2] as u64 * 77) >> 8;
-            counts[cell] += 1;
-        }
-    }
-    sums.iter().zip(counts).map(|(sum, count)| sum.checked_div(count).unwrap_or(0) as u8).collect()
-}
-fn signature_difference(a: &[u8], b: &[u8]) -> f64 {
-    if a.is_empty() || a.len() != b.len() { return f64::INFINITY; }
-    a.iter().zip(b).map(|(a,b)| (*a as f64 - *b as f64).abs()).sum::<f64>() / a.len() as f64
-}
 #[cfg(test)]
 mod lifecycle_tests {
     use super::*;
     #[test]
-    fn visual_change_and_invalid_samples_are_conservative() {
-        assert_eq!(signature_difference(&[10,20], &[10,20]), 0.0);
-        assert!(signature_difference(&[10,20], &[30,40]) >= 8.0);
-        assert!(signature_difference(&[], &[]).is_infinite());
+    fn labels_go_after_the_delay_or_when_the_game_is_left() {
+        assert!(!must_hide(Duration::ZERO, true, false));
+        assert!(!must_hide(SHOWN_FOR - Duration::from_millis(1), true, false));
+        assert!(must_hide(SHOWN_FOR, true, false));
+        assert!(must_hide(Duration::ZERO, false, false));
+        assert!(must_hide(Duration::ZERO, true, true));
+    }
+    #[test]
+    fn labels_of_a_page_touched_during_its_read_never_show() {
+        assert!(may_show(true, true, false));
+        assert!(!may_show(true, true, true));
+        assert!(!may_show(false, true, false));
+        assert!(!may_show(true, false, false));
+    }
+    /// GGG's rule, one key press for one action: nothing here may look at the screen again.
+    #[test]
+    fn labels_never_capture_the_screen() {
+        let code = include_str!("labels.rs").split("#[cfg(test)]").next().unwrap();
+        assert!(!code.contains("capture("));
     }
     #[test]
     fn a_closed_session_cannot_publish_late_results() {
         let old = begin_session();
-        begin_session();
+        let new = begin_session();
         assert!(!session_current(old));
+        // The old labels' own thread, late, doesn't cancel the new read.
+        assert!(!end_session(old));
+        assert!(session_current(new));
+        assert!(end_session(new));
+        assert!(!session_current(new));
     }
 }

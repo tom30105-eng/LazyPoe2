@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
 // Item check: on/off, how rules apply (global, global with exceptions by item type, or by item
 // type only), and every equipment modifier with its tier thresholds for the active build profile
 // (the same rules as clicking a tier in the overlay).
@@ -220,7 +221,7 @@ onUnmounted(() => unlisten?.());
           <span class="slot">{{ slotName(g.slot) }}</span>
           <span class="item" :class="g.rarity.toLowerCase()">{{ g.name }}<span v-if="g.base" class="base"> · {{ g.base }}</span></span>
           <span v-if="g.scored" class="gear-pts" :style="{ color: g.scored.verdict?.color }" :title="g.scored.verdict ? t(g.scored.verdict.label) : ''">{{ g.scored.total }}</span>
-          <button type="button" :title="t('Forget this item (save another one from the overlay)')" @click="removeGear(g.slot)">✕</button>
+          <button type="button" :title="t('Forget this item (save another one from the overlay)')" @click="removeGear(g.slot)"><AppIcon name="x" /></button>
         </li>
       </ul>
       <div v-if="hasWeapons" class="weapon-sets">

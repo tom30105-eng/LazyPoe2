@@ -9,8 +9,9 @@ interface ImportSummary {
   kind: "all" | "profiles";
   version: string;
   profiles: string[];
-  login: boolean;
   account: boolean;
+  /** Saved crafts and trades. */
+  saved: number;
 }
 
 const profilesOnly = ref(false);
@@ -57,7 +58,7 @@ const apply = (yes: boolean) =>
 <template>
   <section class="backup">
     <h2>{{ t("Backup") }}</h2>
-    <p class="help">{{ t("Save your settings to a file, to bring them to another computer or after a reinstall, or share your build profiles (map marks and item rules) with a friend.") }}</p>
+    <p class="help">{{ t("Save your settings to a file, to bring them to another computer or after a reinstall, or share your build profiles (map marks and item rules) with a friend.") }} {{ t("Your saved crafts and trades are in it too, unless you export only the profiles.") }}</p>
 
     <label class="check">
       <input v-model="profilesOnly" type="checkbox" />
@@ -70,10 +71,7 @@ const apply = (yes: boolean) =>
       <input v-model="leaveOutPersonal" type="checkbox" />
       <span>
         <span class="name">{{ t("Leave out personal data") }}</span>
-        <span class="help">{{ t("Your trade-site login (POESESSID), account name and supporter code stay out of the file.") }}</span>
-        <span v-if="!leaveOutPersonal" class="warning">{{
-          t("⚠ The file will hold your POESESSID in plain text: anyone who has it can use your trade-site session. Don't share it, and keep it safe.")
-        }}</span>
+        <span class="help">{{ t("Your account name and supporter code stay out of the file.") }}</span>
       </span>
     </label>
 
@@ -90,11 +88,12 @@ const apply = (yes: boolean) =>
       </p>
       <template v-else>
         <p>{{ t("Settings from LazyPoe2 {version}, with the profiles {names}.", { version: pending.version, names: pending.profiles.join(", ") || "—" }) }}</p>
+        <p v-if="pending.saved">{{ t("Saved crafts and trades in the file: {n}. They are added to yours, which stay as they are.", { n: pending.saved }) }}</p>
         <p class="warning">{{ t("They replace all your current settings (shortcuts, overlay, profiles…).") }}</p>
-        <p v-if="pending.login || pending.account" class="help">
-          {{ pending.login ? t("The file also holds a trade-site login: it will replace yours.") : t("The file also holds an account name.") }}
+        <p v-if="pending.account" class="help">
+          {{ t("The file also holds an account name.") }}
         </p>
-        <p v-else class="help">{{ t("Your trade-site login, account name and supporter code stay as they are.") }}</p>
+        <p v-else class="help">{{ t("Your account name and supporter code stay as they are.") }}</p>
       </template>
       <div class="row">
         <button :disabled="busy" class="primary" @click="apply(true)">{{ pending.kind === "profiles" ? t("Add them") : t("Replace my settings") }}</button>

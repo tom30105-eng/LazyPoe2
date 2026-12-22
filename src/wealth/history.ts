@@ -26,6 +26,7 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export const STORAGE_KEY = "lazypoe2-wealth-v2";
 /** The first format: left untouched after the migration, as the copy of the old data. */
 export const OLD_KEY = "lazypoe2-wealth-v1";
+/** Points kept in each league: the oldest ones of that league go first. */
 export const RETENTION = 200;
 
 export const latest = <T>(list: T[]): T | undefined => list[list.length - 1];
@@ -113,13 +114,15 @@ export function addReading(archive: Archive, tabId: string, rows: ReadSlot[], qu
     quote: { fetchedAt: quote.fetchedAt, units: quote.units, values: Object.fromEntries(Object.entries(quote.values).filter(([n]) => names.has(n))) },
   };
   // A deep copy: later price refreshes never change a saved point.
-  return { ...archive, points: [...archive.points, JSON.parse(JSON.stringify(point)) as Point].slice(-RETENTION) };
+  const next = { ...archive, points: [...archive.points, JSON.parse(JSON.stringify(point)) as Point] };
+  const dropped = new Set(pointsOf(next, tab.league).slice(0, -RETENTION));
+  return { ...next, points: next.points.filter((p) => !dropped.has(p)) };
 }
 
 const isCount = (c: Count | null) => !!c && (c.kind === "unknown" || (c.kind === "exact" && Number.isFinite(c.value)) ||
   (c.kind === "approximate" && Number.isFinite(c.lower) && Number.isFinite(c.upperExclusive)));
 const isArchive = (a: Archive | null): a is Archive =>
-  a?.version === 2 && Array.isArray(a.tabs) && Array.isArray(a.points) && a.points.length <= RETENTION &&
+  a?.version === 2 && Array.isArray(a.tabs) && Array.isArray(a.points) &&
   a.tabs.every((t) => t && [t.id, t.name, t.league].every((v) => typeof v === "string")) &&
   a.points.every((p) => p && typeof p.id === "string" && typeof p.league === "string" && Number.isFinite(p.at) && !!p.readings &&
     (p.quote === null || (!!p.quote?.values && !!p.quote.units)) &&

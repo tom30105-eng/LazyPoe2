@@ -1,0 +1,118 @@
+/* Minimal deliberately has no overrides. Screen notes retain their own styles. */
+:root[data-theme="amethyst"] { color:#e8dfca; }
+/* The overlay and price labels windows stay transparent around their panel. */
+:root[data-theme="amethyst"]:not(.overlay):not(.labels) { background-color:#101112; }
+:root[data-theme="amethyst"] :is(.window, .panel):not(.panel .panel):not(.window .panel) {
+ background-color:#101013;
+ background-image:url("./assets/amethyst-rune-texture.png") !important;
+ background-repeat:no-repeat !important;
+ /* The ornament stays proportional and anchored; never stretch to the window. */
+ background-size:auto max(100%, 340px) !important;
+ background-position:top right !important;
+ border:1px solid #897343;
+ box-shadow:inset 0 0 0 2px #211b27, inset 0 0 0 3px #65503a;
+ text-shadow:0 1px 2px #000;
+}
+/* Buttons whose colour carries a meaning (main action, danger, chosen mark) keep their component's
+   background and border: their text is chosen for it. Same list in both rules; :where() adds no
+   specificity, so nothing else changes. */
+:root[data-theme="amethyst"] :is(button,select,input:not([type="color"]):not([type="checkbox"]),textarea):not(:where(.wealth .refresh, .update-banner button, .recording-banner button, .about .primary, .about .stop, .dialog .accent, .donate-bar .primary, .actions .primary, .corner .on, .wealth .danger, .notepad .danger, .craft .apply, .craft .mod-pick, .saved .primary, .saved .danger, .marks .brick.on, .mark.low.on button)) { background-color:#202122; border-color:#887448; }
+:root[data-theme="amethyst"] button:hover:not(:where(.wealth .refresh, .update-banner button, .recording-banner button, .about .primary, .about .stop, .dialog .accent, .donate-bar .primary, .actions .primary, .corner .on, .wealth .danger, .notepad .danger, .craft .apply, .craft .mod-pick, .saved .primary, .saved .danger, .marks .brick.on, .mark.low.on button)) { background-color:#343026; border-color:#c2a66c; }
+/* White on this pink is under 3:1. */
+:root[data-theme="amethyst"] .donate-bar button.primary { color:#0f0d0a; }
+:root[data-theme="amethyst"] :is(button,input,select,textarea,a):focus-visible { outline:2px solid #e2c78d; outline-offset:2px; }
+:root[data-theme="amethyst"] label:has(> input[type="checkbox"]) { display:flex; align-items:center; gap:8px; }
+:root[data-theme="amethyst"] input[type="checkbox"] { appearance:none; flex:0 0 auto; width:18px; height:18px; margin:0; border:1px solid #b89b60; border-radius:3px; background:#151617; background-position:center; background-repeat:no-repeat; background-size:16px 16px; }
+:root[data-theme="amethyst"] input[type="checkbox"]:checked { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23e2c78d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:root[data-theme="amethyst"] label:has(> input:disabled) { opacity:.6; }
+:root[data-theme="amethyst"] input[type="checkbox"]:disabled { opacity:1; cursor:not-allowed; }
+
+:root[data-theme="amethyst"] .window :is(.option,.customize,.league,.search-bar) { background-color:transparent; }
+
+:root[data-theme="amethyst"] .panel .item-head { background:transparent; box-shadow:none; }
+
+/* Title bar controls sit on the bar itself, not on the grey field background (hover keeps its feedback). */
+:root[data-theme="amethyst"] .titlebar .buttons button:not(:hover) { background-color:transparent; }
+:root[data-theme="amethyst"] .titlebar .buttons button.close:hover { background-color:#b3302a; }
+
+/* Wider than the artwork (two item columns, a short main window): the art scales to the width,
+   still one copy anchored top right, so its own left edge and frame never show inside the window. */
+@media (min-aspect-ratio: 1672/941) {
+ :root[data-theme="amethyst"] :is(.window, .panel):not(.panel .panel):not(.window .panel) { background-size:cover !important; }
+}
+
+/* The item's colour in the overlay title bar (Options → Item check): a see-through tint, so the
+   arabesque and rune stay visible through it; the colour itself is the same as in Minimal. */
+:root[data-theme="amethyst"] .panel[style*="--head-tint"] .item-head {
+ --tint:color-mix(in srgb, var(--head-tint) 32%, transparent);
+ background:var(--tint);
+ box-shadow:0 0 0 100vmax var(--tint);
+}
+
+/* The artwork carries its own gold frame: in the overlay, text and controls stay inside it.
+   Measured on the 1672x941 texture: its frame ends 14px (texture pixels) from the top and 16px from
+   the right and bottom. Height-sized, one texture pixel is max(100vh, 340px)/941 here and the left
+   edge stays outside the window; wider than the art (see above), it is 100vw/1672 and the top-left
+   corner flourish (76x30px, then 34px wide down to 50px) shows as well. */
+:root[data-theme="amethyst"].overlay .panel {
+ --art-top:calc(max(100vh, 340px) * 16 / 941);
+ --art-side:calc(max(100vh, 340px) * 18 / 941);
+ --art-left:0px;
+ padding:calc(0.6rem + var(--art-top)) calc(0.8rem + var(--art-side)) calc(0.6rem + var(--art-side)) calc(0.8rem + var(--art-left));
+}
+@media (min-aspect-ratio: 1672/941) {
+ :root[data-theme="amethyst"].overlay .panel { --art-top:calc(100vw * 30 / 1672); --art-side:calc(100vw * 18 / 1672); --art-left:calc(100vw * 38 / 1672); }
+}
+/* The item's name stays at the top while scrolling: up to the window's edge, its text below the frame. */
+:root[data-theme="amethyst"].overlay .panel .item-head {
+ top:calc(-0.6rem - var(--art-top));
+ margin-top:calc(-0.45rem - var(--art-top));
+ padding-top:calc(0.45rem + var(--art-top));
+}
+/* "Support LazyPoe2" keeps reaching the window's bottom and sides, its button inside the frame. */
+:root[data-theme="amethyst"].overlay .panel .donate {
+ bottom:calc(-0.6rem - var(--art-side));
+ margin:0.4rem calc(-0.8rem - var(--art-side)) calc(-0.6rem - var(--art-side)) calc(-0.8rem - var(--art-left));
+ padding:0.25rem calc(0.8rem + var(--art-side)) calc(0.35rem + var(--art-side)) calc(0.8rem + var(--art-left));
+}
+
+/* What scrolls never shows through the item's name: the overlay's art is anchored to the window,
+   and the name's bar paints the very same art (same image, size and place), so it looks see-through
+   while hiding the lines under it. The item tint stays a see-through layer over that art. */
+:root[data-theme="amethyst"].overlay .panel { background-attachment:fixed !important; }
+:root[data-theme="amethyst"].overlay .panel .item-head {
+ background-color:#101013;
+ background-image:url("./assets/amethyst-rune-texture.png");
+ background-repeat:no-repeat;
+ background-attachment:fixed;
+ background-size:auto max(100%, 340px);
+ background-position:top right;
+}
+:root[data-theme="amethyst"].overlay .panel[style*="--head-tint"] .item-head {
+ box-shadow:none;
+ background-image:linear-gradient(to bottom, var(--tint) 0%, color-mix(in srgb, var(--tint) 55%, transparent) 45%, transparent 100%), url("./assets/amethyst-rune-texture.png");
+ background-attachment:scroll, fixed;
+ background-size:100% 100%, auto max(100%, 340px);
+ background-position:0 0, top right;
+}
+@media (min-aspect-ratio: 1672/941) {
+ :root[data-theme="amethyst"].overlay .panel .item-head { background-size:cover; }
+ :root[data-theme="amethyst"].overlay .panel[style*="--head-tint"] .item-head { background-size:100% 100%, cover; }
+}
+/* Paint beyond the content column on both sides, including the toolbar and currency sidebar.
+   The panel clips this opaque artwork layer; text keeps its existing safe insets. */
+:root[data-theme="amethyst"].overlay .panel[style*="--head-tint"] .item-head::before {
+ content:"";
+ position:absolute;
+ inset:0 -100vmax;
+ z-index:-1;
+ pointer-events:none;
+ background:inherit;
+}
+
+/* Keep crafting selection above the theme's generic field and hover colours.
+   Minimal retains the component styles; unavailable artwork and focus outlines are untouched. */
+:root[data-theme="amethyst"] :is(button.currency.active, button.omen.active, .grades button.active, button.currency-toggle.active, button.craft-toggle.active, button.pin.active):not(:disabled) {
+ border-color:#2fd6a6;
+ background-color:#10302a;
+}

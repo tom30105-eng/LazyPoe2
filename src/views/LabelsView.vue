@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // Price labels over the game, at the right of each line a screen read priced (the Runeshape
-// tome's runes…). The mouse goes through. Kept while those names are still on screen: a cheap
-// look at their area every 150 ms (no text read) notices at once that it changed; then, or
-// every 2 s anyway, the area is read again and the labels go once the names are gone.
+// tome's runes…). The mouse goes through. labels.rs hides them at the next key,
+// click or scroll, after 10 s, or when the game is left; the screen is not read again meanwhile.
 import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -20,13 +19,6 @@ interface Label {
   /** The most expensive line: in the chosen colour. */
   best?: boolean;
 }
-interface Area {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 const labels = ref<Label[]>([]);
 /** Hidden while the game isn't in front (the window stays on top of everything). */
 const away = ref(false);
@@ -50,7 +42,7 @@ onMounted(async () => {
   };
   applySettings(await getSettings().catch(() => null));
   unlistenSettings = await listen<Settings>("settings-changed", ({ payload }) => applySettings(payload));
-  unlisten = await listen<{ labels: Label[]; watch: Area | null; names: string[] }>("labels", ({ payload }) => {
+  unlisten = await listen<{ labels: Label[]; names: string[] }>("labels", ({ payload }) => {
     if (!enabled) return;
     labels.value = payload.labels.map(label => ({ ...label, live: false }));
     away.value = false;

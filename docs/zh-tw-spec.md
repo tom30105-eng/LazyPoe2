@@ -159,3 +159,13 @@ Still fails closed:
 - unknown blocks.
 
 Tests use the live copies transcribed from screenshots.
+
+### Upstream sync to 0.3.35 (2026-12-22, owner request)
+
+Merged upstream `ed3e610` (0.3.35, mod data 1.0.0.5.3) into this branch; upstream itself is unchanged.
+- The fork keeps its own identity (`LazyPoe2 TW Dev`, own identifier) and has no updater or autostart permission.
+- `mod-data.json` is upstream's; `zhTW` was regenerated from the pinned EE2 commit (1800 bases, 5292 stats), other fields identical to upstream.
+- 603 new interface texts were translated (GPT draft, checked for keys and placeholders). Game terms come from the existing dictionary, EE2 names or live screenshots; those without evidence stay in English.
+- Taiwanese copies are not passed to the new Advanced Crafting and Advanced Trading views: currency simulation and trade stay disabled for zh-TW. Advanced Trading opens as an empty form.
+- Saved crafts keep the zh-TW identification fields; modifiers are verified again when used.
+- Not checked: the merged app on the live client.

@@ -1,5 +1,5 @@
 // Shared by the price check and the market view: how a trade listing's price reads.
-import { CURRENCIES as CRAFT_CURRENCIES } from "./currency";
+import { CDN, CURRENCIES as CRAFT_CURRENCIES } from "./currency";
 import { modData } from "../mod-data";
 import { t } from "../i18n";
 
@@ -15,8 +15,10 @@ const FULL_NAMES: Record<string, string> = {
   "greater-chaos": "Greater Chaos Orb", "perfect-chaos": "Perfect Chaos Orb", mirror: "Mirror of Kalandra",
 };
 /** The same icons as the currencies to craft with (official CDN). */
-export const currencyIcon = (id: string): string | undefined =>
-  CRAFT_CURRENCIES.find((c) => c.id === id)?.icon ?? modData.icons?.[FULL_NAMES[id] ?? ""];
+export const currencyIcon = (id: string): string | undefined => {
+  const icon = modData.icons?.[FULL_NAMES[id] ?? ""];
+  return CRAFT_CURRENCIES.find((c) => c.id === id)?.icon ?? (icon && CDN + icon);
+};
 /** "3 min", "5 h", "2 d": how long ago the item was listed. */
 export function age(iso: string) {
   const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));

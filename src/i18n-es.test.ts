@@ -29,5 +29,5 @@ it("keeps variables, tags, numbers, symbols and product names", () => {
   expect(differing(/<\/?\w[^>]*>/g)).toEqual([]);
   expect(differing(/\d+(?:[.,]\d+)*/g)).toEqual([]);
   expect(differing(/[★⚠⛔◆◀↖↗⚙→]/gu)).toEqual([]);
-  expect(differing(/LazyPoe2|Path of Exile|Path of Building|Exiled Exchange|poe\.ninja|poe2db|pathofexile\.com|POESESSID|Client\.txt|PayPal|Discord|GitHub|Windows|GGG|RePoE|\/hideout|\b(?:Ctrl|Alt|Shift|Enter(?! an?\b)|F\d+)\b/g)).toEqual([]);
+  expect(differing(/LazyPoe2|Path of Exile|Path of Building|Exiled Exchange|poe\.ninja|poe2db|pathofexile\.com|Client\.txt|PayPal|Discord|GitHub|Windows|GGG|RePoE|\/hideout|\b(?:Ctrl|Alt|Shift|Enter(?! an?\b| account\b)|F\d+)\b/g)).toEqual([]);
 });

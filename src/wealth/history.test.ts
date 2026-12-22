@@ -85,6 +85,21 @@ describe("storage", () => {
     saveArchive(s, a);
     expect(loadArchive(s)).toEqual(a);
   });
+  it("keeps the last points of each league, whatever the others hold", () => {
+    const other: Quote = { ...quote, league: "Other" };
+    let a: Archive = { ...emptyArchive(), tabs: [{ id: "s", name: "s", league: "Standard" }, { id: "o", name: "o", league: "Other" }] };
+    a = addReading(a, "o", [row("Chaos Orb", exact(1))], other, -1, null);
+    // Points saved without a league name are a group of their own, never removed for another league.
+    a.points.unshift({ ...a.points[0]!, id: "no league", league: "" });
+    for (let i = 0; i < RETENTION + 5; i++) a = addReading(a, "s", [row("Chaos Orb", exact(i))], quote, i, null);
+    expect(pointsOf(a, "standard").map((p) => p.at)).toEqual(Array.from({ length: RETENTION }, (_, i) => i + 5));
+    expect(pointsOf(a, "Other").map((p) => p.at)).toEqual([-1]);
+    expect(pointsOf(a, "").map((p) => p.id)).toEqual(["no league"]);
+    // More points than one league keeps: read back whole, not taken for damaged data.
+    const s = storage();
+    saveArchive(s, a);
+    expect(loadArchive(s)).toEqual(a);
+  });
   it("refuses damaged data without touching it", () => {
     for (const bad of ["{", "null", '{"version":3}', '{"version":2,"tabs":[],"points":[{}]}']) {
       const s = storage({ [STORAGE_KEY]: bad });

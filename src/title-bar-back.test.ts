@@ -5,7 +5,7 @@ import mainView from "./views/MainView.vue?raw";
 // No component mount harness exists, so this checks the wiring in the sources.
 it("Wealth and Notepad are left through the title bar's back arrow", () => {
   expect(titleBar).toContain("backOpen?: boolean");
-  expect(titleBar).toMatch(/v-if="backOpen"[\s\S]*?:aria-label="t\('Back'\)"[\s\S]*?@click="\$emit\('back'\)"[\s\S]*?M7\.5 2\.5 4 6l3\.5 3\.5/);
+  expect(titleBar).toMatch(/v-if="backOpen"[\s\S]*?:aria-label="t\('Back'\)"[\s\S]*?@click="\$emit\('back'\)"/);
   // The back arrow comes before Help.
   expect(titleBar.indexOf('v-if="backOpen"')).toBeLessThan(titleBar.indexOf('class="help"'));
   expect(mainView).toContain(':back-open="wealthOpen || notepadOpen"');

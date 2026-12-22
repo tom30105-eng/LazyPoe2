@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
 // The developer's note about the Spanish version (see spanish-note.ts). Main window only.
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -39,8 +40,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKey, true));
       <h2 id="spanish-note-title">{{ note.title }}</h2>
       <p v-for="text in note.paragraphs" :key="text">{{ text }}</p>
       <div class="buttons">
-        <button @click="openUrl(DISCORD_URL)">{{ note.discord }} ↗</button>
-        <button @click="openUrl(DONATE_URL)">{{ note.support }} ↗</button>
+        <button @click="openUrl(DISCORD_URL)">{{ note.discord }} <AppIcon name="external-link" /></button>
+        <button @click="openUrl(DONATE_URL)">{{ note.support }} <AppIcon name="external-link" /></button>
         <button class="accent" @click="close">{{ note.close }}</button>
       </div>
     </div>

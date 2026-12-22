@@ -1,6 +1,7 @@
 mod backup;
 mod chat_command;
 mod crash;
+mod game_exit;
 mod debug;
 mod diagnostics;
 mod hot_corner;
@@ -10,8 +11,10 @@ mod labels;
 mod log;
 mod ocr;
 mod overlay;
+mod note_overlay;
 mod played;
 mod prices;
+mod saved;
 mod settings;
 mod supporter;
 mod trade;
@@ -30,7 +33,8 @@ use tauri_plugin_global_shortcut::ShortcutState;
 enum ItemCopyEvent {
     /// trade: "panel" (price check in the overlay) or "site" (search opened in the browser).
     Copied { text: String, trade: Option<&'static str>, window: String },
-    Failed { error: String, window: String },
+    /// trade: "craft" or "advanced" when that view was asked for: the overlay says what to do, or opens it empty.
+    Failed { error: String, trade: Option<&'static str>, window: String },
 }
 
 /// Mod check: copies the hovered item (one in-game action) and shows the overlay.
@@ -48,7 +52,7 @@ pub fn mod_check_repeating() -> bool {
 /// A copy is in progress: another one would fight over the clipboard.
 static COPYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// One copy or screen read at a time: holds its flag, and frees it when dropped, so an early
+/// One copy at a time: holds its flag, and frees it when dropped, so an early
 /// return or a panic can't leave it set (every later one would then be ignored).
 struct Busy(&'static std::sync::atomic::AtomicBool);
 
@@ -77,6 +81,10 @@ pub enum Trade {
     Site,
     /// Not a trade: the item compared with the user's saved gear.
     Compare,
+    /// Not a trade: Advanced Crafting, a simulation in the overlay.
+    Craft,
+    /// Advanced Trading in the overlay: every filter of the trade site; no search is sent by itself.
+    Advanced,
 }
 
 pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
@@ -84,6 +92,8 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
         Trade::Panel => " (price check)",
         Trade::Site => " (trade site)",
         Trade::Compare => " (compare)",
+        Trade::Craft => " (advanced crafting)",
+        Trade::Advanced => " (advanced trading)",
         Trade::No if sticky => " (stays open)",
         Trade::No => "",
     };
@@ -125,7 +135,7 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
     let current = settings::current(app);
     let shortcut_keys: Vec<u16> = [current.shortcuts, current.alt_shortcuts]
         .iter()
-        .flat_map(|s| [&s.mod_check, &s.mod_check_sticky, &s.trade_search, &s.trade_site, &s.compare])
+        .flat_map(|s| [&s.mod_check, &s.mod_check_sticky, &s.trade_search, &s.trade_site, &s.compare, &s.advanced_crafting, &s.advanced_trading])
         .filter(|b| b.is_set() && !b.is_mouse())
         .filter_map(|b| u16::try_from(b.vk).ok())
         .collect();
@@ -135,31 +145,47 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
     std::thread::spawn(move || {
         let copied = item_copy::copy_hovered_item(&shortcut_keys);
         drop(busy);
+        let shown = match trade {
+            Trade::No => None,
+            Trade::Panel => Some("panel"),
+            Trade::Site => Some("site"),
+            Trade::Compare => Some("compare"),
+            Trade::Craft => Some("craft"),
+            Trade::Advanced => Some("advanced"),
+        };
         let event = match copied {
             Ok(text) => {
                 debug::line(format!("[copy] item text received:\n{text}"));
-                let trade = match trade {
-                    Trade::No => None,
-                    Trade::Panel => Some("panel"),
-                    Trade::Site => Some("site"),
-                    Trade::Compare => Some("compare"),
-                };
                 // Pinned overlay: shown in another overlay window, if the user wants the pinned one kept.
                 let window = overlay::target_for_new_item(&app);
-                ItemCopyEvent::Copied { text, trade, window }
+                ItemCopyEvent::Copied { text, trade: shown, window }
             }
             Err(error) => {
                 debug::line(format!("[copy] failed: {error}"));
                 log::line(format!("Mod check: {error}"));
-                ItemCopyEvent::Failed { error, window: overlay::current_label(&app) }
+                ItemCopyEvent::Failed { error, trade: shown.filter(|_| matches!(trade, Trade::Craft | Trade::Advanced)), window: overlay::current_label(&app) }
             }
         };
         let _ = app.emit("item-copy", event);
     });
 }
 
-/// A screen read is in progress.
-static READING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The session of the screen read in progress; 0: none.
+static READING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Frees `READING` when dropped, unless a newer read took over.
+struct Reading(u64);
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        let _ = READING.compare_exchange(self.0, 0, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// A read in progress keeps its place, unless its page was touched since: its labels won't show.
+fn may_read(in_progress: bool, page_touched: bool) -> bool {
+    !in_progress || page_touched
+}
 
 /// What a screen read found, for the overlay.
 #[derive(Clone, serde::Serialize)]
@@ -196,11 +222,13 @@ pub fn on_screen_read(app: &AppHandle) {
 
 fn screen_read(app: &AppHandle) {
     let auto = false;
-    let Some(busy) = Busy::start(&READING) else {
+    if !may_read(READING.load(std::sync::atomic::Ordering::SeqCst) != 0, labels::input_seen()) {
         debug::line("[ocr] ignored: a screen read is already in progress");
         return;
-    };
-    let session = labels::begin_session();
+    }
+    let session = labels::start_read(app);
+    READING.store(session, std::sync::atomic::Ordering::SeqCst);
+    let busy = Reading(session);
     let Some(game) = win::game_client_rect() else {
         debug::line("[ocr] ignored: no game window");
         return;
@@ -211,7 +239,7 @@ fn screen_read(app: &AppHandle) {
         let start = std::time::Instant::now();
         // Our overlays hidden for the capture: their own text isn't read.
         let hidden = overlay::hide_for_capture(&app);
-        if !hidden.is_empty() {
+        if !hidden.is_empty() || labels::just_cleared() {
             std::thread::sleep(std::time::Duration::from_millis(60));
         }
         if !settings::current(&app).screen_read || !win::is_game_focused() {
@@ -265,6 +293,11 @@ pub fn run() {
         .manage(settings::SettingsState::default())
         .manage(hotkeys::Registered::default())
         .invoke_handler(tauri::generate_handler![
+            note_overlay::read_note,
+            note_overlay::move_note,
+            note_overlay::resize_note,
+            note_overlay::hide_note,
+            note_overlay::edit_note,
             wealth::wealth_capture,
             played::played_answers,
             played::send_played,
@@ -282,10 +315,6 @@ pub fn run() {
             trade::trade_search,
             trade::trade_exchange,
             trade::trade_fetch,
-            trade::trade_travel,
-            trade_session::trade_login_status,
-            trade_session::trade_login_set,
-            trade_session::trade_login_clear,
             prices::price_leagues,
             prices::price_overview,
             tray::open_options,
@@ -296,6 +325,11 @@ pub fn run() {
             backup::export_settings,
             backup::import_pick,
             backup::import_apply,
+            saved::saved_list,
+            saved::saved_get,
+            saved::saved_put,
+            saved::saved_rename,
+            saved::saved_delete,
             settings::get_settings,
             settings::save_settings,
             log::log_message,
@@ -317,6 +351,7 @@ pub fn run() {
             log::init(&handle);
             log::line(format!("LazyPoe2 TW Dev {} started.", handle.package_info().version));
             crash::install(&handle);
+            trade_session::delete_old_login(&handle);
             tray::create(app)?;
             // Loaded here unless a window already asked for them (see SettingsState).
             settings::current(&handle);
@@ -325,6 +360,7 @@ pub fn run() {
                 tray::show_main_window(&handle);
                 return Ok(());
             }
+            note_overlay::start(handle.clone());
             hotkeys::start_mouse_hook(handle.clone());
             hot_corner::start(handle.clone());
             let watch = handle.clone();
@@ -373,5 +409,25 @@ mod busy_tests {
         });
         assert!(thread.join().is_err());
         assert!(Busy::start(&FLAG).is_some());
+    }
+}
+
+#[cfg(test)]
+mod screen_read_tests {
+    use super::*;
+    use std::sync::atomic::Ordering::SeqCst;
+
+    #[test]
+    fn a_new_read_replaces_only_one_whose_page_was_touched() {
+        assert!(may_read(false, false));
+        assert!(!may_read(true, false));
+        assert!(may_read(true, true));
+        // The replaced read, ending late, doesn't free the new one's place.
+        let old = Reading(1);
+        READING.store(2, SeqCst);
+        drop(old);
+        assert_eq!(READING.load(SeqCst), 2);
+        drop(Reading(2));
+        assert_eq!(READING.load(SeqCst), 0);
     }
 }

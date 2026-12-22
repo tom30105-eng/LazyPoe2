@@ -438,14 +438,14 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
     // a key, for instance): a mouse button is swallowed by the hook, so the hook tracks it.
     let openers: Vec<&crate::settings::Binding> = sets
         .iter()
-        .map(|shortcuts| {
+        .flat_map(|shortcuts| {
             if anchor.trade {
-                if anchor.sticky { &shortcuts.trade_search } else { &shortcuts.trade_site }
+                vec![if anchor.sticky { &shortcuts.trade_search } else { &shortcuts.trade_site }]
             } else if anchor.sticky {
-                // The compare key opens a sticky overlay too: either may be held.
-                if shortcuts.compare.is_set() && !shortcuts.mod_check_sticky.is_set() { &shortcuts.compare } else { &shortcuts.mod_check_sticky }
+                // The compare, Advanced Crafting and Advanced Trading keys open a sticky overlay too: any may be held.
+                vec![&shortcuts.mod_check_sticky, &shortcuts.compare, &shortcuts.advanced_crafting, &shortcuts.advanced_trading]
             } else {
-                &shortcuts.mod_check
+                vec![&shortcuts.mod_check]
             }
         })
         .filter(|b| b.is_set())
