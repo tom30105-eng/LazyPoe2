@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import confirmed from "./data/zh-tw-confirmed.json";
 import { modData, readItem } from "./mod-data";
 import { possibleMods } from "./item/possible-mods";
+import { unreadZhTwLines } from "./item/zh-tw";
 import { validateSource } from "./zh-tw-source";
 import { localCraft } from "./zh-tw-craft-local";
 import { gameName, language, modText } from "./i18n";
@@ -39,7 +40,9 @@ it.skipIf(!localInput)("compares weapon, armour and jewellery with real paired s
       expect(parsed.mods.map(mod => mod.canonicalId), example.base).toEqual([...(example.implicit ? [example.implicit] : []), example.prefixId, example.suffixId]);
       expect(possibleMods(parsed, modData), example.base).toBeDefined();
       expect(possibleMods(parsed, modData)).toEqual(possibleMods(readItem(en)!, modData));
-      expect(possibleMods(readItem(`${tw}\n--------\n未知詞綴` )!, modData)).toBeUndefined();
+      const unread = readItem(`${tw}\n--------\n未知詞綴`)!;
+      expect(possibleMods(unread, modData)).toBeDefined();
+      expect(unreadZhTwLines(unread)).toEqual(["未知詞綴"]);
       // Without its implicit the POE2DB path can't verify the item; EE2 reads it (implicits aren't predicted from).
       if (example.implicit) expect(readItem(tw.replace(implicitTw, ""))!.zhTwSource).toBe("ee2");
     }

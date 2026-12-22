@@ -253,7 +253,7 @@ export function baseTiers(baseName: string, data: ModData): { name: string; base
     .sort((a, b) => b.base.level - a.base.level);
 }
 
-/** The bounded zh-TW slice can predict only when every copied modifier is verified. */
+/** zh-TW items are predicted from when their base and state are known; unread modifiers are named on screen. */
 export function hasSupportedAffixes(item: ParsedItem, data: ModData): boolean {
   if (item.language !== "zh-TW") return true;
   return item.zhTwSource === "ee2" ? !!verifiedZhTwEe2Mods(item, data) : !!verifiedZhTwMods(item, data);

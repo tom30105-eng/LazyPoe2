@@ -14,7 +14,10 @@ const calls = vi.hoisted(() => {
 vi.mock("@tauri-apps/api/core", () => ({ invoke: calls.invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async (_: string, f: () => void) => { calls.changed.add(f); return () => calls.changed.delete(f); } }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: calls.openUrl }));
-beforeAll(() => { vi.stubGlobal("document", { activeElement: null }); });
+beforeAll(() => {
+  vi.stubGlobal("document", { activeElement: null });
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+});
 afterAll(() => { vi.unstubAllGlobals(); });
 
 /** saved.json, as text. */
@@ -36,6 +39,7 @@ beforeEach(() => {
 });
 
 const { default: AdvancedTrading } = await import("./AdvancedTrading.vue");
+const { default: ItemView } = await import("./ItemView.vue");
 const { default: CraftingView } = await import("./CraftingView.vue");
 const { readItem } = await import("../mod-data");
 const { CRAFT_FAMILIES } = await import("../item/craft-catalogue");
@@ -241,4 +245,21 @@ it("a Taiwanese copy isn't simulated: said so, and the saved crafts stay availab
   expect(root.all("div", "craft")).toHaveLength(0);
   expect(root.all("p", "unsupported")).toHaveLength(1);
   close();
+});
+
+it("names an unread zh-TW modifier above the predictions, and only then", async () => {
+  const belt = `物品種類: 腰帶\n稀有度: 稀有\n測試 名稱\n重革腰帶\n--------\n物品等級: 80\n--------\n{ 前綴 "測試"(階層：1) }\n+121(120-139)最大生命`;
+  const show = async (text: string) => {
+    const root = new ViewNode("root");
+    const app = createViewApp(ItemView as Component, { item: readItem(text) } as any);
+    app.mount(root);
+    await flush();
+    const seen = { warning: root.all("p", "unread").map((n) => n.text).join(), groups: root.all("div", "groups").length };
+    app.unmount();
+    return seen;
+  };
+  expect(await show(belt)).toEqual({ warning: "", groups: 1 });
+  const unread = await show(`${belt}\n{ 後綴 "測試"(階層：1) }\n這是一條不存在的詞綴`);
+  expect(unread.warning).toContain("這是一條不存在的詞綴");
+  expect(unread.groups).toBe(1);
 });

@@ -138,7 +138,7 @@ export function resolveZhTw(item: ParsedItem, data: ModData, catalog: ZhTwCatalo
     }
   });
   // The reviewed/local data covers few modifiers (no crafted, abyssal or fractured ones): when it can't read the
-  // whole item, EE2 does if it reads more of it.
+  // whole item, EE2 does.
   if (!verifiedZhTwMods(item, data, catalog)) {
     const other = resolveZhTwEe2(copy, data);
     if (other.zhTwSource === "ee2" && (verifiedZhTwEe2Mods(other, data) || unreadZhTwLines(other).length < unreadZhTwLines(item).length)) Object.assign(item, other);
@@ -292,11 +292,13 @@ function resolveZhTwEe2(item: ParsedItem, data: ModData): ParsedItem {
   return item;
 }
 
-/** Copied lines that keep the item from being verified, to name them on screen. */
+/** Copied modifier lines that couldn't be read, to name them on screen. */
 export const unreadZhTwLines = (item: ParsedItem): string[] =>
   item.mods.filter((mod) => mod.kind !== "implicit" && !mod.canonicalId).flatMap((mod) => mod.lines);
 
-/** EE2-identified items: every prefix and suffix must still read as a definition of the current data. */
+/** EE2-identified items: the definitions of the modifiers that could be read. Like French and Spanish, an unread
+ * one doesn't stop the predictions (owner decision 2026-12-23): the screen names it (unreadZhTwLines). A
+ * contradiction does (duplicate groups, too many affixes, an identity the current data no longer gives). */
 export function verifiedZhTwEe2Mods(item: ParsedItem, data: ModData): Map<ParsedMod, ModDef> | undefined {
   if (item.zhTwSource !== "ee2" || !item.isAdvancedCopy || !item.baseLabel || item.unidentified || item.corrupted || item.mirrored ||
       item.sanctified || !["Normal", "Magic", "Rare"].includes(item.rarity) || !Number.isSafeInteger(item.itemLevel) ||
@@ -305,9 +307,8 @@ export function verifiedZhTwEe2Mods(item: ParsedItem, data: ModData): Map<Parsed
   const groups = new Set<string>();
   const ids = new Set<string>();
   for (const mod of item.mods) {
-    // Implicits are shown, not predicted from; any other block (unknown header, unique text) stops the prediction.
-    if (mod.kind === "implicit") continue;
-    if (mod.kind !== "prefix" && mod.kind !== "suffix") return undefined;
+    // Implicits are shown, not predicted from.
+    if (mod.kind === "implicit" || !mod.canonicalId) continue;
     const def = ee2Mod(mod, item.baseType, data);
     if (!def || def.id !== mod.canonicalId || ids.has(def.id) || def.groups.some((group) => groups.has(group))) return undefined;
     ids.add(def.id);
@@ -315,6 +316,6 @@ export function verifiedZhTwEe2Mods(item: ParsedItem, data: ModData): Map<Parsed
     explicit.set(mod, def);
   }
   const slots = affixSlots(item);
-  return (explicit.size > 0 || item.rarity === "Normal") && slots.prefixes.used <= slots.prefixes.max &&
+  return (item.mods.some((mod) => mod.kind !== "implicit") || item.rarity === "Normal") && slots.prefixes.used <= slots.prefixes.max &&
     slots.suffixes.used <= slots.suffixes.max ? explicit : undefined;
 }

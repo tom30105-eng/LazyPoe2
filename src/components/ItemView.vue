@@ -252,7 +252,7 @@ const relic = computed(() => isRelic(props.item, data));
 const possible = computed(() => (relic.value ? undefined : possibleMods(props.item, data)));
 const zhTwPreview = computed(() => provisionalGear(props.item, data));
 const unresolvedZhTw = computed(() => props.item.language === "zh-TW" && !possible.value);
-const unreadLines = computed(() => (unresolvedZhTw.value ? unreadZhTwLines(props.item) : []));
+const unreadLines = computed(() => (props.item.language === "zh-TW" ? unreadZhTwLines(props.item) : []));
 /** The imported zh-TW craft data was built for other mod data (e.g. after a mod-data update): its mappings are off. */
 const staleZhTwCraft = computed(() => props.item.language === "zh-TW" && !!localCraft.value && localCraft.value.catalog.repoeVersion !== modDataVersion.version);
 // The initial zh-TW slice verifies affix identity and the base pool, not currency-specific simulations.
@@ -812,6 +812,9 @@ onUnmounted(() => headObserver.disconnect());
         ? (language === "zh-TW" ? "已匯入的繁中工藝資料與目前遊戲資料版本不符，已停用。請到「選項 → 語言與視窗 → 繁中裝備資料」重新匯入相符版本。" : "The imported Traditional Chinese craft data is for another mod data version and is disabled. Import a matching file in Options → Language and window.")
         : (language === "zh-TW" ? "尚無法確認這件物品的所有詞綴，暫停工藝預測。" : "Some modifiers could not be verified. Crafting predictions are unavailable.")
           + (unreadLines.length ? (language === "zh-TW" ? `認不出：${unreadLines.join("、")}` : ` Not recognized: ${unreadLines.join(", ")}`) : "") }}</p>
+    <p v-else-if="unreadLines.length" class="warn unread">{{ language === "zh-TW"
+      ? `認不出：${unreadLines.join("、")}。下面的預測沒有把它算進去，可能不準。`
+      : `Not recognized: ${unreadLines.join(", ")}. The predictions below don't take it into account and may be off.` }}</p>
     <p v-else-if="isSimpleCopy(item)" class="warn">{{ t("Simple copy: affix types and tiers are missing.") }}</p>
     <p v-else-if="relic" class="info">{{ t("Crafting isn't shown for relics.") }}</p>
     <p v-else-if="!possible" class="warn">{{ t("Unknown base type: possible mods unavailable.") }}</p>

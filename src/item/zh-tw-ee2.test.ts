@@ -329,13 +329,24 @@ describe("zh-TW with EE2 texts", () => {
 
   const belt = () => copies("Heavy Belt", "Rare", 79, 2, 2).zh;
 
-  it("fails closed on an unknown modifier text", () => {
-    expect(possibleMods(readItem(`${belt()}\n{ 後綴 "測試"(階層：1) }\n這是一條不存在的詞綴`)!, modData)).toBeUndefined();
+  /** Predictions stay, the unread lines are named (owner decision 2026-12-23). */
+  function expectUnread(text: string, lines?: string[]) {
+    const item = readItem(text)!;
+    expect(possibleMods(item, modData)).toBeDefined();
+    if (lines) expect(unreadZhTwLines(item)).toEqual(lines);
+    else expect(unreadZhTwLines(item).length).toBeGreaterThan(0);
+  }
+
+  it("still predicts with an unknown modifier text, names it and keeps the groups of the others taken", () => {
+    const text = `${belt()}\n{ 後綴 "測試"(階層：1) }\n這是一條不存在的詞綴`;
+    expectUnread(text, ["這是一條不存在的詞綴"]);
+    expect(unreadZhTwLines(readItem(belt())!)).toEqual([]);
+    expect(possibleMods(readItem(text)!, modData)).toEqual(possibleMods(readItem(belt())!, modData));
   });
 
-  it("fails closed without tiers (plain copy) or with a tier the family does not have", () => {
+  it("fails closed without tiers (plain copy); a tier the family does not have is unread", () => {
     expect(possibleMods(readItem(belt().replace(/\{[^}]*\}\n/g, ""))!, modData)).toBeUndefined();
-    expect(possibleMods(readItem(belt().replace(/階層：\d+/, "階層：99"))!, modData)).toBeUndefined();
+    expectUnread(belt().replace(/階層：\d+/, "階層：99"));
   });
 
   it("does not guess a base: unknown names, rare names by substring, magic names with trailing text", () => {
@@ -361,17 +372,17 @@ describe("zh-TW with EE2 texts", () => {
     expect(possibleMods(item, modData)).toBeDefined();
   });
 
-  it("reads crafted, desecrated and fractured modifiers like the others; fails closed on unknown blocks and other roll ranges", () => {
+  it("reads crafted, desecrated and fractured modifiers like the others; unknown blocks and other roll ranges are unread", () => {
     const text = belt();
     for (const word of ["已工藝", "已褻瀆", "已破裂", "已破裂 已工藝"]) {
       const item = readItem(text.replace("{ 後綴 ", `{ ${word} 後綴 `))!;
       expect(item.mods.some((m) => m.qualifier)).toBe(true);
       expect(possibleMods(item, modData)).toBeDefined();
     }
-    expect(possibleMods(readItem(text.replace("{ 後綴 ", "{ 已褻瀆 後綴 ").replace(/(\{ 已褻瀆 後綴[^\n]*\n)[^\n]*/, "$1未揭露的褻瀆後綴"))!, modData)).toBeUndefined();
-    expect(possibleMods(readItem(`${text}\n{ 未知標頭 }\n+5未知數值`)!, modData)).toBeUndefined();
+    expectUnread(text.replace("{ 後綴 ", "{ 已褻瀆 後綴 ").replace(/(\{ 已褻瀆 後綴[^\n]*\n)[^\n]*/, "$1未揭露的褻瀆後綴"), ["未揭露的褻瀆後綴"]);
+    expectUnread(`${text}\n{ 未知標頭 }\n+5未知數值`);
     const range = text.match(/\((\d+)-(\d+)\)/)!;
-    expect(possibleMods(readItem(text.replace(range[0], `(${range[1]}-${Number(range[2]) + 1})`))!, modData)).toBeUndefined();
+    expectUnread(text.replace(range[0], `(${range[1]}-${Number(range[2]) + 1})`));
   });
 
   // Live copies (2026-12-22, transcribed from screenshots): properties, requirements on one line, granted
@@ -407,13 +418,6 @@ describe("zh-TW with EE2 texts", () => {
     const item = resolveZhTw(parseItem(LIVE.ring)!, modData, catalog);
     expect(item.zhTwSource).toBe("ee2");
     expect(possibleMods(item, modData)).toBeDefined();
-  });
-
-  it("names the lines it can't read", () => {
-    const head = "物品種類: 腰帶\n稀有度: 稀有\n測試 名稱\n重革腰帶\n--------\n物品等級: 80\n--------\n";
-    const unknown = readItem(`${head}{ 後綴 "測試"(階層：1) }\n這是一條不存在的詞綴`)!;
-    expect(possibleMods(unknown, modData)).toBeUndefined();
-    expect(unreadZhTwLines(unknown)).toEqual(["這是一條不存在的詞綴"]);
   });
 
   it("does not fall back to EE2 for a base the reviewed data knows but cannot verify", () => {

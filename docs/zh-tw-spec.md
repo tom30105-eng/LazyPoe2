@@ -185,4 +185,4 @@ Causes fixed:
 
 Coverage, for bases with a Chinese name: regular 11362 of 11367 (base pool, modifier) pairs; the rest, and the unread abyssal, bloodforged and essence texts, are listed in the test because EE2 has no Chinese text for them. 79 bases (mostly `[DNT]`) have no Chinese name. The census proves the matching, not that EE2's wording equals the live client's: a different live wording still fails.
 
-Unchanged: one unread prefix or suffix still stops the predictions; the warning now names the unread lines.
+Unread modifiers (owner decision 2026-12-23, replaces the fail-closed rule for them): predictions are still shown, like French and Spanish, under a warning that names the unread lines and says the predictions may be off. An unread modifier's group isn't taken, so a listed modifier may in fact be impossible. Predictions still stop for an unknown base, a contradicting item class, a plain copy without tiers, a missing item level, duplicate groups, too many affixes, and unidentified, corrupted, mirrored or sanctified items.
