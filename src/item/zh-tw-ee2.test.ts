@@ -4,6 +4,9 @@
 import { describe, expect, it } from "vitest";
 import { modData, readItem } from "../mod-data";
 import { statKey, statValues } from "./french";
+import { parseItem } from "./parser";
+import { resolveZhTw, unreadZhTwLines, type ZhTwCatalog } from "./zh-tw";
+import confirmed from "../data/zh-tw-confirmed.json";
 import { currentModTiers, modPool, possibleMods, type ModDef } from "./possible-mods";
 
 const zh = modData.zhTW!;
@@ -58,6 +61,67 @@ function copies(base: string, rarity: "Magic" | "Rare", itemLevel: number, prefi
 }
 
 const LIVE = {
+  ruby: `物品種類: 戒指
+稀有度: 稀有
+測試 名稱
+紅玉戒指
+--------
+物品等級: 41
+--------
+{ 固定詞綴 }
++23(20-30)%火焰抗性
+--------
+{ 前綴 "嗡嗡的"(階層：8) }
+攻擊附加1至14(10-15)閃電傷害
+{ 前綴 "綠寶石的"(階層：12) }
++10(10-14)最大魔力
+{ 後綴 "溫暖之"(階層：3) }
+增加12(8-12)%魔力回復率
+增加5%照亮範圍
+{ 後綴 "包覆之"(階層：3) }
+每個被擊殺的敵人，獲得14(10-14)魔力
+{ 後綴 "暴風之"(階層：6) }
++17(16-20)%閃電抗性`,
+  heavyBelt: `物品種類: 腰帶
+稀有度: 稀有
+測試 名稱
+重革腰帶
+--------
+物品等級: 58
+--------
+{ 固定詞綴 }
+增加25(20-30)%暈眩門檻
+--------
+{ 前綴 "翠綠的"(階層：2) }
+藥劑每秒獲得0.55(0.5-0.55)充能
+{ 後綴 "海豹之"(階層：8) }
++10(6-10)%冰冷抗性
+{ 後綴 "品味之"(階層：3) }
+減少17(19-17)%藥劑充能使用
+{ 後綴 "窯爐之"(階層：5) }
++24(21-25)%火焰抗性`,
+  dagger: `物品種類: 匕首
+稀有度: 稀有
+測試 名稱
+充能短劍
+--------
+物品等級: 61
+--------
+{ 固定詞綴 }
+以此武器施加的穿刺為觸電穿刺
+--------
+{ 前綴 "電震的"(階層：4) }
+附加2(1-6)至89(85-107)閃電傷害
+{ 前綴 "旅人的"(階層：7) }
+增加23(20-24)%物理傷害
++42(21-46)命中值
+{ 後綴 "聲望之"(階層：5) }
+增加15(14-16)%攻擊速度
+{ 後綴 "衝突之"(階層：3) }
+全部近戰技能的等級+2
+{ 後綴 "光明之"(階層：2) }
++34(21-40)命中值
+增加10%照亮範圍`,
   staff: `物品種類: 長杖
 稀有度: 魔法
 火花的瞳孔之電流長杖
@@ -274,14 +338,6 @@ describe("zh-TW with EE2 texts", () => {
     expect(possibleMods(readItem(belt().replace(/階層：\d+/, "階層：99"))!, modData)).toBeUndefined();
   });
 
-  it("fails closed on a tier above the item level", () => {
-    const { mods, zh: text } = copies("Heavy Belt", "Rare", 79, 2, 2);
-    const highest = Math.max(...mods.map(({ def }) => def.level));
-    expect(highest).toBeGreaterThan(1);
-    expect(possibleMods(readItem(text)!, modData)).toBeDefined();
-    expect(possibleMods(readItem(text.replace("物品等級: 79", `物品等級: ${highest - 1}`))!, modData)).toBeUndefined();
-  });
-
   it("does not guess a base: unknown names, rare names by substring, magic names with trailing text", () => {
     expect(readItem(belt().replace("重革腰帶", "不存在的腰帶"))!.zhTwSource).toBeUndefined();
     expect(readItem(belt().replace("重革腰帶", "某某重革腰帶"))!.zhTwSource).toBeUndefined();
@@ -323,6 +379,7 @@ describe("zh-TW with EE2 texts", () => {
   it.each([
     ["staff", "Voltaic Staff"], ["coldstaff", "Gelid Staff"], ["focus", "Whorl Focus"], ["sword", "Dread Longsword"],
     ["boots", "Bold Sabatons"], ["gloves2", "Riveted Mitts"], ["ring", "Prismatic Ring"],
+    ["ruby", "Ruby Ring"], ["heavyBelt", "Heavy Belt"], ["dagger", "Charged Dirk"],
   ] as const)("reads the live %s copy", (name, base) => {
     const item = readItem(LIVE[name])!;
     expect(item.baseType).toBe(base);
@@ -337,8 +394,26 @@ describe("zh-TW with EE2 texts", () => {
     expect(readItem(LIVE.gloves)!.mods.filter((m) => m.qualifier === "Fractured")).toHaveLength(4);
   });
 
-  it("fails closed on a live fractured modifier above the item level (T1 rarity, level 40, item level 34)", () => {
-    expect(possibleMods(readItem(LIVE.gloves)!, modData)).toBeUndefined();
+  it("reads a live item whose tier is above its item level (fractured T1 rarity, level 40, item level 34)", () => {
+    const gloves = readItem(LIVE.gloves)!;
+    expect(gloves.mods.every((mod) => mod.kind === "implicit" || mod.canonicalId)).toBe(true);
+    expect(possibleMods(gloves, modData)).toBeDefined();
+  });
+
+  it("reads through EE2 what the local POE2DB catalog can't (a crafted modifier on a base it knows)", () => {
+    const { itemClass, domain, level, tags } = modData.bases["Prismatic Ring"];
+    const catalog = { ...confirmed, bases: [...confirmed.bases, { ...confirmed.bases[0], name: "Prismatic Ring", label: "三相戒指", classLabel: "戒指", itemClass, domain, level, tags, footer: undefined, implicitIds: [] }] } as unknown as ZhTwCatalog;
+    expect(LIVE.ring).toContain("已");
+    const item = resolveZhTw(parseItem(LIVE.ring)!, modData, catalog);
+    expect(item.zhTwSource).toBe("ee2");
+    expect(possibleMods(item, modData)).toBeDefined();
+  });
+
+  it("names the lines it can't read", () => {
+    const head = "物品種類: 腰帶\n稀有度: 稀有\n測試 名稱\n重革腰帶\n--------\n物品等級: 80\n--------\n";
+    const unknown = readItem(`${head}{ 後綴 "測試"(階層：1) }\n這是一條不存在的詞綴`)!;
+    expect(possibleMods(unknown, modData)).toBeUndefined();
+    expect(unreadZhTwLines(unknown)).toEqual(["這是一條不存在的詞綴"]);
   });
 
   it("does not fall back to EE2 for a base the reviewed data knows but cannot verify", () => {

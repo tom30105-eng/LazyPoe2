@@ -40,13 +40,17 @@ it.skipIf(!localInput)("compares weapon, armour and jewellery with real paired s
       expect(possibleMods(parsed, modData), example.base).toBeDefined();
       expect(possibleMods(parsed, modData)).toEqual(possibleMods(readItem(en)!, modData));
       expect(possibleMods(readItem(`${tw}\n--------\n未知詞綴` )!, modData)).toBeUndefined();
-      if (example.implicit) expect(possibleMods(readItem(tw.replace(implicitTw, ""))!, modData)).toBeUndefined();
+      // Without its implicit the POE2DB path can't verify the item; EE2 reads it (implicits aren't predicted from).
+      if (example.implicit) expect(readItem(tw.replace(implicitTw, ""))!.zhTwSource).toBe("ee2");
     }
     // Live-client shapes: bare [Resistances] markup in the implicit proof, an evasion prefix whose RePoE
     // type differs from its group, and a magic name without spaces.
     const prismatic = readItem("物品種類: 戒指\n稀有度: 稀有\n合成測試物品\n三相戒指\n--------\n物品等級: 56\n--------\n{ 固定詞綴 }\n+8(7-10)%全元素抗性\n--------\n{ 前綴 \"雜技的\"(階層：7) }\n+41(39-51)閃避值\n--------\n{ 後綴 \"獵鷹之\"(階層：5) }\n+18(17-20)點敏捷")!;
     expect(prismatic.mods.map(mod => mod.canonicalId)).toEqual(["RingImplicitAllResistances1", "IncreasedEvasionRating3", "Dexterity4"]);
     expect(possibleMods(prismatic, modData)).toBeDefined();
+    const crafted = readItem("物品種類: 戒指\n稀有度: 稀有\n合成測試物品\n三相戒指\n--------\n物品等級: 80\n--------\n{ 固定詞綴 }\n+8(7-10)%全元素抗性\n--------\n{ 已工藝 後綴 \"出境之\"(階層：3) }\n+17(16-19)%混沌抗性")!;
+    expect(crafted.zhTwSource).toBe("ee2");
+    expect(possibleMods(crafted, modData)).toBeDefined();
     const magic = readItem("物品種類: 戒指\n稀有度: 魔法\n乳白色的喜悅之紅玉戒指\n--------\n物品等級: 70\n--------\n{ 固定詞綴 }\n+26(20-30)%火焰抗性\n--------\n{ 前綴 \"乳白色的\"(階層：6) }\n+83(80-89)最大魔力\n--------\n{ 後綴 \"喜悅之\"(階層：5) }\n增加29(20-29)%魔力回復率")!;
     expect(magic.baseType).toBe("Ruby Ring");
     // Level 1 base: no requirements block before its implicit on the source page.

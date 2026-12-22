@@ -7,10 +7,11 @@ import { fileURLToPath } from "node:url";
 import { statKey, zhTwStatKey } from "../src/item/french.ts";
 
 export const EE2_COMMIT = "a025aebee21c7cda8076186806df482bba791204";
-const ROOT = `https://raw.githubusercontent.com/Kvan7/Exiled-Exchange-2/${EE2_COMMIT}/renderer/public/data/cmn-Hant/`;
+const ROOT = `https://raw.githubusercontent.com/Kvan7/Exiled-Exchange-2/${EE2_COMMIT}/renderer/public/data/`;
 const SHA256 = {
-  "items.ndjson": "dfdb92725bed683df3b75d26d775ab421861ea86dba176812b6c2e756066e84c",
-  "stats.ndjson": "d2a596a3a346f3ba7aec715275b26e6e36a1ad813ab8e06a149068956b1d2fce",
+  "cmn-Hant/items.ndjson": "dfdb92725bed683df3b75d26d775ab421861ea86dba176812b6c2e756066e84c",
+  "cmn-Hant/stats.ndjson": "d2a596a3a346f3ba7aec715275b26e6e36a1ad813ab8e06a149068956b1d2fce",
+  "en/stats.ndjson": "8235fab5262ae4776603af279c0eb688ba0826d4bfc4772a456b12d55201a542",
 };
 
 async function load(name) {
@@ -21,9 +22,13 @@ async function load(name) {
   return text.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
 }
 
+const direction = (text, up, down) => Number(up.test(text)) - Number(down.test(text));
+
 /** { bases, names, toEnglish, toFrench } with zh-TW stat keys (zhTwStatKey), English keys as statKey. */
 export async function loadZhTw(data) {
-  const [items, stats] = await Promise.all([load("items.ndjson"), load("stats.ndjson")]);
+  const [items, stats, englishStats] = await Promise.all([load("cmn-Hant/items.ndjson"), load("cmn-Hant/stats.ndjson"), load("en/stats.ndjson")]);
+  const flat = (rows) => rows.flatMap((row) => row.stats ?? [row]);
+  const english = new Map(flat(englishStats).map((st) => [`${st.id}|${st.ref}`, st.matchers ?? []]));
   const bases = {}, names = {}, toEnglish = {}, toFrench = {};
   const shared = new Set();
   for (const it of items) {
@@ -44,17 +49,25 @@ export async function loadZhTw(data) {
     for (const line of def.text.split("\n")) (def.domain === "item" ? equipmentUsed : used).add(statKey(line));
   for (const essence of data.essences) for (const target of essence.targets) for (const line of target.text.split("\n")) used.add(statKey(line));
   const candidates = new Map();
-  for (const st of stats.flatMap((row) => row.stats ?? [row])) {
+  for (const st of flat(stats)) {
     if (!st.ref) continue;
-    const en = statKey(st.ref);
     for (const m of st.matchers ?? []) {
       if (!m.string) continue;
-      const opposite = en.replace(/\bincreased\b/, "reduced").replace(/\bmore\b/, "less");
-      if (m.negate && opposite === en) continue;
-      const target = m.negate ? opposite : en;
-      const key = zhTwStatKey(m.string);
-      (candidates.get(key) ?? candidates.set(key, new Set()).get(key)).add(target);
-      toFrench[target] ??= m.string.normalize("NFC").trim();
+      // The English text of the same matcher (same sign, same special value), not the ref: a ref can be
+      // the negated text ("#% reduced Flask Charges used"), or only the singular ("Loads an additional bolt").
+      const special = new Set(st.matchers.map((other) => other.value));
+      const texts = english.get(`${st.id}|${st.ref}`) ?? [];
+      for (const e of [...texts, ...(m.negate || m.value !== undefined ? [] : [{ string: st.ref }])]) {
+        if (!e.string || !!e.negate !== !!m.negate) continue;
+        // Chinese has no singular: an English text for one value ("+1 Cooldown Use") reads as the general one.
+        if (e.value !== m.value && (m.value !== undefined || special.has(e.value))) continue;
+        // Increased paired with 減少 (or the reverse): a mistake in the source, never kept.
+        if (direction(e.string, /\b(?:increased|more)\b/i, /\b(?:reduced|less)\b/i) * direction(m.string, /增加|更多/, /減少|更少/) < 0) continue;
+        const target = statKey(e.string), key = zhTwStatKey(m.string);
+        (candidates.get(key) ?? candidates.set(key, new Set()).get(key)).add(target);
+        const text = m.string.normalize("NFC").trim();
+        toFrench[target] ??= e.value !== undefined && !target.includes("#") ? text.replace("#", String(e.value)) : text;
+      }
     }
   }
   // One Chinese text, several English stats (trade "total" pseudo stats, map variants): keep the one

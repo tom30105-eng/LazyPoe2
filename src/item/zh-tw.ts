@@ -1,7 +1,7 @@
 // zh-TW (Taiwanese client): reviewed mappings and locally validated POE2DB pairs first; otherwise the
 // bundled EE2 cmn-Hant texts, like French and Spanish (base name, then stat text + tier). Fails closed.
 import confirmed from "../data/zh-tw-confirmed.json";
-import { classLabel, statKey, statValues, zhTwStatKey } from "./french";
+import { classLabel, frenchModText, statKey, statValues, zhTwStatKey } from "./french";
 import { affixSlots, type ParsedItem, type ParsedMod } from "./parser";
 import { canSpawn, modPool, type ModData, type ModDef } from "./possible-mods";
 import { activeLocalCatalog } from "../zh-tw-craft-local";
@@ -118,8 +118,12 @@ function identifyMods(item: ParsedItem, data: ModData, catalog: ZhTwCatalog, res
 
 export function resolveZhTw(item: ParsedItem, data: ModData, catalog: ZhTwCatalog = activeLocalCatalog(data) ?? confirmed): ParsedItem {
   const resolved = identifyBase(item, data, catalog);
-  // A base the reviewed/local data knows but could not verify (class, tags, version): no EE2 second guess.
-  if (!resolved) return catalogIndex(catalog).bases.has((item.baseLabel ?? item.baseType).normalize("NFC")) ? item : resolveZhTwEe2(item, data);
+  if (!resolved) {
+    // A base the reviewed/local data knows under another item class is a contradiction: no second guess.
+    const known = catalogIndex(catalog).bases.get((item.baseLabel ?? item.baseType).normalize("NFC")) ?? [];
+    return known.some((base) => base.classLabel !== (item.itemClassLabel ?? item.itemClass)) ? item : resolveZhTwEe2(item, data);
+  }
+  const copy: ParsedItem = { ...item, mods: item.mods.map((mod) => ({ ...mod })) };
   item.zhTwSource = "poe2db";
   const { record } = resolved;
   item.baseLabel ??= item.baseType;
@@ -133,6 +137,12 @@ export function resolveZhTw(item: ParsedItem, data: ModData, catalog: ZhTwCatalo
       mod.name = match.def.name;
     }
   });
+  // The reviewed/local data covers few modifiers (no crafted, abyssal or fractured ones): when it can't read the
+  // whole item, EE2 does if it reads more of it.
+  if (!verifiedZhTwMods(item, data, catalog)) {
+    const other = resolveZhTwEe2(copy, data);
+    if (other.zhTwSource === "ee2" && (verifiedZhTwEe2Mods(other, data) || unreadZhTwLines(other).length < unreadZhTwLines(item).length)) Object.assign(item, other);
+  }
   return item;
 }
 
@@ -175,25 +185,93 @@ function ee2Base(label: string, rarity: string, data: ModData): string | undefin
 const rolls = (text: string) => statValues(text)
   .map((value) => (value.match(/\(([^)]*)\)/)?.[1] ?? value).replace(/[+\s]/g, "").replace(/[–—]/g, "-")).sort();
 
-/** The modifier definition of a copied prefix/suffix: stat texts to English keys, then the copied tier
- * in its family (same type), checked against the copied roll ranges. Crafted, desecrated and fractured modifiers are read
- * the same way (like the EN/FR path); one that is not a definition of the pool still fails closed. */
-function ee2Mod(mod: ParsedMod, item: ParsedItem, baseName: string, data: ModData): ModDef | undefined {
-  const zh = data.zhTW;
-  if (!zh || (mod.kind !== "prefix" && mod.kind !== "suffix") || !mod.tier || !mod.lines.length) return undefined;
-  const keys = mod.lines.map((line) => { const key = zhTwStatKey(line); return Object.prototype.hasOwnProperty.call(zh.toEnglish, key) ? zh.toEnglish[key] : undefined; });
-  if (keys.some((key) => !key)) return undefined;
-  const pool = modPool(baseName, data);
-  const wanted = keys.join("\n");
-  const sameText = (def: ModDef) => def.kind === mod.kind && def.text.split("\n").map(statKey).join("\n") === wanted;
-  const types = new Set(pool.filter(sameText).map((def) => def.type));
-  if (types.size !== 1) return undefined;
-  const family = pool.filter((def) => def.kind === mod.kind && types.has(def.type)).sort((a, b) => b.level - a.level);
-  const def = family[mod.tier - 1];
-  // Another text at that tier, two definitions at its level, above the item level or other rolls: not a reading we trust.
-  if (!def || !sameText(def) || family.filter((other) => other.level === def.level).length !== 1 ||
-      (item.itemLevel ?? 0) < def.level || rolls(mod.lines.join("\n")).join() !== rolls(def.text).join()) return undefined;
-  return def;
+interface ZhLine { key: string; english?: string; rolls: string }
+const zhLine = (line: string, data: ModData): ZhLine => {
+  const key = zhTwStatKey(line), known = data.zhTW!.toEnglish;
+  return { key, english: Object.prototype.hasOwnProperty.call(known, key) ? known[key] : undefined, rolls: rolls(line).join() };
+};
+
+const expectedCache = new WeakMap<object, Map<string, ZhLine[]>>();
+/** A line of a definition as the Taiwanese client writes it (some texts take two lines). */
+function expectedLines(line: string, data: ModData): ZhLine[] {
+  const zh = data.zhTW!;
+  let cache = expectedCache.get(zh);
+  if (!cache) expectedCache.set(zh, cache = new Map());
+  let lines = cache.get(line);
+  if (!lines) {
+    const text = frenchModText(line, zh);
+    cache.set(line, lines = text === line ? [] : text.split("\n").map((l) => zhLine(l, data)));
+  }
+  return lines;
+}
+
+/** Every copied line is a line of the definition, with the same roll ranges, in any order: the client
+ * doesn't keep the data's order (命中值 before 照亮範圍). */
+function sameLines(copied: ZhLine[], def: ModDef, data: ModData): boolean {
+  const left = [...copied];
+  const take = (found: (line: ZhLine) => boolean) => {
+    const i = left.findIndex(found);
+    if (i >= 0) left.splice(i, 1);
+    return i >= 0;
+  };
+  // One stat that the data writes on two lines ("… equal\nto #% …").
+  const whole = def.text.includes("\n") ? expectedLines(def.text.replace(/\n/g, " "), data) : [];
+  if (whole.length === copied.length && whole.every((e) => copied.some((l) => l.key === e.key && l.rolls === e.rolls))) return true;
+  return def.text.split("\n").every((line) => {
+    const expected = expectedLines(line, data);
+    if (expected.length && expected.every((e) => left.some((l) => l.key === e.key && l.rolls === e.rolls)))
+      return expected.every((e) => take((l) => l.key === e.key && l.rolls === e.rolls));
+    // Another Chinese wording of the same stat.
+    const english = statKey(line), range = rolls(line).join();
+    return take((l) => l.english === english && l.rolls === range);
+  }) && !left.length;
+}
+
+const specialCache = new WeakMap<ModData, Map<string, ModDef[]>>();
+/** Modifiers a base only gets another way: abyssal bones, bloodforging and essences. The possible mods don't
+ * list them, but they are on real items. Essence modifiers have no definition of their own in the data. */
+function specialPool(baseName: string, data: ModData): ModDef[] {
+  let cache = specialCache.get(data);
+  if (!cache) specialCache.set(data, cache = new Map());
+  let pool = cache.get(baseName);
+  if (pool) return pool;
+  const base = data.bases[baseName];
+  const essences = new Map<string, ModDef>();
+  for (const { targets } of data.essences) for (const target of targets) {
+    if (!target.classes.includes(base.itemClass) || (target.bases && !target.bases.includes(baseName))) continue;
+    const any = "Strength, Dexterity or Intelligence";
+    // Some two-line texts of alloys and emotions come without their line break ("maximum Mana+1 to Level…").
+    const lines = target.text.replace(/([a-z])(?=[+(\d])/g, "$1\n");
+    const texts = lines.includes(any) ? ["Strength", "Dexterity", "Intelligence"].map((a) => lines.replace(any, a)) : [lines];
+    for (const text of texts) for (const kind of target.kind ? [target.kind] : ["prefix", "suffix"] as const) {
+      const groups = modPool(baseName, data).find((def) => def.kind === kind && def.type === target.type)?.groups ?? [];
+      const id = `essence:${kind}:${text}`;
+      essences.set(id, { id, name: "", kind, domain: "essence", type: target.type ?? id, groups, level: 1, text, spawn: [] } as unknown as ModDef);
+    }
+  }
+  pool = [...data.desecrated, ...(data.bloodforged ?? [])].filter((def) => canSpawn(def, base)).concat([...essences.values()]);
+  cache.set(baseName, pool);
+  return pool;
+}
+
+/** The modifier definition of a copied prefix/suffix: the only one of the base with these texts, roll
+ * ranges and tier. Crafted, desecrated and fractured modifiers are read the same way (like the EN/FR path).
+ * The item level isn't checked: a fractured T1 (level 40) was copied from a live item level 34 item. */
+function ee2Mod(mod: ParsedMod, baseName: string, data: ModData): ModDef | undefined {
+  if (!data.zhTW || (mod.kind !== "prefix" && mod.kind !== "suffix") || !mod.lines.length) return undefined;
+  const copied = mod.lines.map((line) => zhLine(line, data));
+  const pool = modPool(baseName, data).filter((def) => def.kind === mod.kind);
+  const regular = pool.filter((def) => {
+    if (!mod.tier || !sameLines(copied, def, data)) return false;
+    const family = pool.filter((other) => other.type === def.type).sort((a, b) => b.level - a.level);
+    // Definitions of one level have no order between them: their rolls tell them apart.
+    return family[mod.tier - 1]?.level === def.level;
+  });
+  if (regular.length) return unique(regular);
+  // Special modifiers: text and rolls only, their tier isn't one of a list the data knows. The same text
+  // twice (two abyssal mace suffixes) is one modifier to the player when both take the same groups.
+  const special = specialPool(baseName, data).filter((def) => def.kind === mod.kind && sameLines(copied, def, data));
+  return special.every((def) => def.groups.join() === special[0].groups.join()) ? special[0] : undefined;
 }
 
 function resolveZhTwEe2(item: ParsedItem, data: ModData): ParsedItem {
@@ -204,15 +282,19 @@ function resolveZhTwEe2(item: ParsedItem, data: ModData): ParsedItem {
   item.baseType = baseName;
   item.itemClass = classLabel(data.bases[baseName].itemClass);
   for (const mod of item.mods) {
-    const def = ee2Mod(mod, item, baseName, data);
+    const def = ee2Mod(mod, baseName, data);
     mod.canonicalId = def?.id;
     if (def) {
       mod.nameLabel ??= mod.name;
-      mod.name = def.name;
+      mod.name = def.name || mod.name;
     }
   }
   return item;
 }
+
+/** Copied lines that keep the item from being verified, to name them on screen. */
+export const unreadZhTwLines = (item: ParsedItem): string[] =>
+  item.mods.filter((mod) => mod.kind !== "implicit" && !mod.canonicalId).flatMap((mod) => mod.lines);
 
 /** EE2-identified items: every prefix and suffix must still read as a definition of the current data. */
 export function verifiedZhTwEe2Mods(item: ParsedItem, data: ModData): Map<ParsedMod, ModDef> | undefined {
@@ -226,7 +308,7 @@ export function verifiedZhTwEe2Mods(item: ParsedItem, data: ModData): Map<Parsed
     // Implicits are shown, not predicted from; any other block (unknown header, unique text) stops the prediction.
     if (mod.kind === "implicit") continue;
     if (mod.kind !== "prefix" && mod.kind !== "suffix") return undefined;
-    const def = ee2Mod(mod, item, item.baseType, data);
+    const def = ee2Mod(mod, item.baseType, data);
     if (!def || def.id !== mod.canonicalId || ids.has(def.id) || def.groups.some((group) => groups.has(group))) return undefined;
     ids.add(def.id);
     def.groups.forEach((group) => groups.add(group));

@@ -263,7 +263,7 @@ export function possibleMods(item: ParsedItem, data: ModData): PossibleMods | un
   if (!hasSupportedAffixes(item, data)) return undefined;
   const baseName = findBaseName(item, data);
   if (!baseName) return undefined;
-  return familiesFrom(item, baseName, modPool(baseName, data), takenGroups(item, modPool(baseName, data)), data);
+  return familiesFrom(item, baseName, modPool(baseName, data), takenGroups(item, modPool(baseName, data), data), data);
 }
 
 const desecratedCache = new Map<string, ModDef[]>();
@@ -281,7 +281,7 @@ export function desecratedMods(item: ParsedItem, data: ModData): PossibleMods | 
     pool = [...modPool(baseName, data), ...data.desecrated.filter((m) => canSpawn(m, base))];
     desecratedCache.set(baseName, pool);
   }
-  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data)), data);
+  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data), data), data);
 }
 
 const bloodforgedCache = new Map<string, ModDef[]>();
@@ -296,17 +296,20 @@ export function bloodforgedMods(item: ParsedItem, data: ModData): PossibleMods |
     pool = (data.bloodforged ?? []).filter((m) => canSpawn(m, base));
     bloodforgedCache.set(baseName, pool);
   }
-  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data)), data);
+  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data), data), data);
 }
 
 /** Groups already taken by the item's existing affixes. */
-function takenGroups(item: ParsedItem, pool: ModDef[]): Set<string> {
+function takenGroups(item: ParsedItem, pool: ModDef[], data: ModData): Set<string> {
+  if (item.language === "zh-TW") {
+    const verified = item.zhTwSource === "ee2" ? verifiedZhTwEe2Mods(item, data) : verifiedZhTwMods(item, data);
+    return new Set([...(verified?.values() ?? [])].flatMap((def) => def.groups));
+  }
   const taken = new Set<string>();
   for (const mod of item.mods) {
     if (mod.kind !== "prefix" && mod.kind !== "suffix") continue;
     for (const def of pool) {
-      const matches = item.language === "zh-TW" ? def.id === mod.canonicalId : def.kind === mod.kind && def.name === mod.name;
-      if (matches) def.groups.forEach((g) => taken.add(g));
+      if (def.kind === mod.kind && def.name === mod.name) def.groups.forEach((g) => taken.add(g));
     }
   }
   return taken;

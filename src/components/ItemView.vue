@@ -10,6 +10,7 @@ import { gameName, itemModText, language, t } from "../i18n";
 import type { ItemSection } from "../settings";
 import { chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
 import { affixSlots, canBeRare, isSimpleCopy, type ParsedItem } from "../item/parser";
+import { unreadZhTwLines } from "../item/zh-tw";
 import { weaponDps } from "../item/weapon";
 import { TOOLTIP_HIGHLIGHT } from "../tooltip";
 import { gearSlotsFor, inactiveSlot, slotTitle } from "../item/gear-slots";
@@ -251,6 +252,7 @@ const relic = computed(() => isRelic(props.item, data));
 const possible = computed(() => (relic.value ? undefined : possibleMods(props.item, data)));
 const zhTwPreview = computed(() => provisionalGear(props.item, data));
 const unresolvedZhTw = computed(() => props.item.language === "zh-TW" && !possible.value);
+const unreadLines = computed(() => (unresolvedZhTw.value ? unreadZhTwLines(props.item) : []));
 /** The imported zh-TW craft data was built for other mod data (e.g. after a mod-data update): its mappings are off. */
 const staleZhTwCraft = computed(() => props.item.language === "zh-TW" && !!localCraft.value && localCraft.value.catalog.repoeVersion !== modDataVersion.version);
 // The initial zh-TW slice verifies affix identity and the base pool, not currency-specific simulations.
@@ -808,7 +810,8 @@ onUnmounted(() => headObserver.disconnect());
       ? (language === "zh-TW" ? "這件物品無法修改。" : "This item cannot be modified.")
       : staleZhTwCraft
         ? (language === "zh-TW" ? "已匯入的繁中工藝資料與目前遊戲資料版本不符，已停用。請到「選項 → 語言與視窗 → 繁中裝備資料」重新匯入相符版本。" : "The imported Traditional Chinese craft data is for another mod data version and is disabled. Import a matching file in Options → Language and window.")
-        : (language === "zh-TW" ? "尚無法確認這件物品的所有詞綴，暫停工藝預測。" : "Some modifiers could not be verified. Crafting predictions are unavailable.") }}</p>
+        : (language === "zh-TW" ? "尚無法確認這件物品的所有詞綴，暫停工藝預測。" : "Some modifiers could not be verified. Crafting predictions are unavailable.")
+          + (unreadLines.length ? (language === "zh-TW" ? `認不出：${unreadLines.join("、")}` : ` Not recognized: ${unreadLines.join(", ")}`) : "") }}</p>
     <p v-else-if="isSimpleCopy(item)" class="warn">{{ t("Simple copy: affix types and tiers are missing.") }}</p>
     <p v-else-if="relic" class="info">{{ t("Crafting isn't shown for relics.") }}</p>
     <p v-else-if="!possible" class="warn">{{ t("Unknown base type: possible mods unavailable.") }}</p>

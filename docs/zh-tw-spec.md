@@ -169,3 +169,20 @@ Merged upstream `ed3e610` (0.3.35, mod data 1.0.0.5.3) into this branch; upstrea
 - Taiwanese copies are not passed to the new Advanced Crafting and Advanced Trading views: currency simulation and trade stay disabled for zh-TW. Advanced Trading opens as an empty form.
 - Saved crafts keep the zh-TW identification fields; modifiers are verified again when used.
 - Not checked: the merged app on the live client.
+
+## ZH-04 census fix (2026-12-22)
+
+Live QA kept finding unread items one at a time, so every modifier of every kind of base is now written as the Taiwanese client does and read back (`src/item/zh-tw-census.test.ts`), in both line orders. This replaces the matching rules of the ZH-04 section above. Needs 依依's review.
+
+Causes fixed:
+
+- Line order: the client doesn't keep the data's order (命中值 before 照亮範圍). Lines now match in any order.
+- Sign and singular: Chinese texts are paired with the English text of the same EE2 matcher (`en/stats.ndjson`, same pinned commit, sha256 checked), not with the stat's `ref`. "減少…藥劑充能使用" was paired with the wrong sign. Pairs whose signs contradict each other are dropped.
+- One Chinese text for several English stats: the copied lines are compared with the Chinese text of each definition the base can have; exactly one must match in text, roll ranges and tier.
+- Item level is no longer a condition: a live fractured T1 (level 40) is on an item level 34 item.
+- Abyssal, bloodforged, essence, alloy and emotion modifiers are read (text and rolls) and take their groups.
+- The reviewed/local POE2DB catalog still runs first, but when it can't verify the whole item EE2 is tried. A base it knows under another item class stays unresolved.
+
+Coverage, for bases with a Chinese name: regular 11362 of 11367 (base pool, modifier) pairs; the rest, and the unread abyssal, bloodforged and essence texts, are listed in the test because EE2 has no Chinese text for them. 79 bases (mostly `[DNT]`) have no Chinese name. The census proves the matching, not that EE2's wording equals the live client's: a different live wording still fails.
+
+Unchanged: one unread prefix or suffix still stops the predictions; the warning now names the unread lines.
