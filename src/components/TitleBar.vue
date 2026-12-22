@@ -1,4 +1,6 @@
+<!-- Lucide icons: ISC / Feather MIT; see public/lucide-LICENSE.txt. -->
 <script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
 // Title bar of the main window, which has no system frame (decorations: false).
 // Dragging the bar moves the window; double-clicking it maximises.
 import { closeOptionsWindow, onOutsideFocus } from "../options-window";
@@ -65,7 +67,7 @@ onUnmounted(() => unlistenGame?.());
 <template>
   <header class="titlebar" data-tauri-drag-region>
     <img :src="icon" alt="" class="icon" data-tauri-drag-region />
-    <div class="title" data-tauri-drag-region>LazyPoe2<template v-if="release"> - <button
+    <div class="title" data-tauri-drag-region>LazyPoe2 TW Dev<template v-if="release"> - <button
       type="button"
       class="release"
       :class="{ edition }"
@@ -81,7 +83,7 @@ onUnmounted(() => unlistenGame?.());
         :aria-label="t('Back')"
         @click="$emit('back')"
       >
-        <svg viewBox="0 0 12 12"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
+        <AppIcon name="chevron-left"/>
       </button>
       <button
         class="help"
@@ -90,11 +92,8 @@ onUnmounted(() => unlistenGame?.());
         :aria-label="t(helpOpen ? 'Back' : 'Help')"
         @click="$emit('toggleHelp')"
       >
-        <svg v-if="!helpOpen" viewBox="0 0 24 24" class="big">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 16.6v.4" />
-        </svg>
-        <svg v-else viewBox="0 0 12 12"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
+        <AppIcon v-if="!helpOpen" name="circle-question-mark" class="big"/>
+        <AppIcon v-else name="chevron-left"/>
       </button>
       <button
         class="gear"
@@ -103,12 +102,8 @@ onUnmounted(() => unlistenGame?.());
         :aria-label="t(optionsOpen ? 'Back' : 'Options')"
         @click="$emit('toggleOptions')"
       >
-        <svg v-if="!optionsOpen" viewBox="0 0 24 24" class="big">
-          <path
-            d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Zm7.4-2.2.1-1-.1-1 2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6-.1 1 .1 1-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6Z"
-          />
-        </svg>
-        <svg v-else viewBox="0 0 12 12"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
+        <AppIcon v-if="!optionsOpen" name="settings" class="big"/>
+        <AppIcon v-else name="chevron-left"/>
       </button>
       <button
         class="pin"
@@ -117,18 +112,16 @@ onUnmounted(() => unlistenGame?.());
         :aria-label="t('Pin')"
         @click="togglePin"
       >
-        <svg viewBox="0 0 24 24" class="big">
-          <path d="M14.5 2.5 21.5 9.5 19.4 10.3 15.6 14.1 15.9 18.7 14.1 20.5 9.9 16.3 4.6 21.6 3.2 21.6 3.2 20.2 8.5 14.9 4.3 10.7 6.1 8.9 10.7 9.2 14.5 5.4Z" />
-        </svg>
+        <AppIcon :name="pinned ? 'pin-off' : 'pin'" class="big"/>
       </button>
       <button :title="t('Minimize')" :aria-label="t('Minimize')" @click="minimize">
-        <svg viewBox="0 0 12 12"><path d="M2 6h8" /></svg>
+        <AppIcon name="minus"/>
       </button>
       <button :title="t('Maximize')" :aria-label="t('Maximize')" @click="toggleMaximize">
-        <svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" /></svg>
+        <AppIcon name="maximize"/>
       </button>
       <button class="close" :title="t('Close to the tray')" :aria-label="t('Close')" @click="close">
-        <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+        <AppIcon name="x"/>
       </button>
     </div>
   </header>
@@ -157,10 +150,8 @@ button {
 button:hover { background: #2a251e; color: #e8e2d0; }
 button.close:hover { background: #b3302a; color: #fff; }
 button.gear.on, .help.on, .back.on { color: #d8b36a; }
-button.help svg { stroke-width: 1.6; stroke-linecap: round; }
-button.pin svg { stroke-width: 1.8; }
 button.pin.on { color: #2fd6a6; }
-button.pin.on svg { fill: currentColor; }
+button.pin.on svg { fill: none; }
+svg.lucide-icon { width: 0.75rem; height: 0.75rem; fill: none; stroke: currentColor; stroke-width: 2; }
 svg.big { width: 1.05rem; height: 1.05rem; }
-svg { width: 0.75rem; height: 0.75rem; fill: none; stroke: currentColor; stroke-width: 1.2; }
 </style>

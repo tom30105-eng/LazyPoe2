@@ -1,3 +1,4 @@
+throw "Release and signing are disabled for the LazyPoe2 TW development fork."
 # Compatibility entry point: no password prompt, rebuild, key change or publication.
 # The historically configured empty value is preserved by the JS argument array.
 $ErrorActionPreference = 'Stop'

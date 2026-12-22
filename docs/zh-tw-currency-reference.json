@@ -1,0 +1,208 @@
+{
+  "locale": "zh-TW",
+  "checkedOn": "2026-12-21",
+  "status": "source-checked-reference",
+  "note": "All 25 individual name/metadata identifier observations rechecked via the web reader on 2026-12-21. Terminology evidence only; no claim of bulk data rights or game mechanics verification.",
+  "entries": [
+    {
+      "en": "Orb of Transmutation",
+      "zhTW": "蛻變石",
+      "metadataId": "Metadata/Items/Currency/CurrencyUpgradeToMagic",
+      "source": "https://poe2db.tw/tw/Orb_of_Transmutation",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Greater Orb of Transmutation",
+      "zhTW": "高階蛻變石",
+      "metadataId": "Metadata/Items/Currency/CurrencyUpgradeToMagic2",
+      "source": "https://poe2db.tw/tw/Greater_Orb_of_Transmutation",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Perfect Orb of Transmutation",
+      "zhTW": "完美蛻變石",
+      "metadataId": "Metadata/Items/Currency/CurrencyUpgradeToMagic3",
+      "source": "https://poe2db.tw/tw/Perfect_Orb_of_Transmutation",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Orb of Augmentation",
+      "zhTW": "增幅石",
+      "metadataId": "Metadata/Items/Currency/CurrencyAddModToMagic",
+      "source": "https://poe2db.tw/tw/Orb_of_Augmentation",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Greater Orb of Augmentation",
+      "zhTW": "高階增幅石",
+      "metadataId": "Metadata/Items/Currency/CurrencyAddModToMagic2",
+      "source": "https://poe2db.tw/tw/Greater_Orb_of_Augmentation",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Perfect Orb of Augmentation",
+      "zhTW": "完美增幅石",
+      "metadataId": "Metadata/Items/Currency/CurrencyAddModToMagic3",
+      "source": "https://poe2db.tw/tw/Perfect_Orb_of_Augmentation",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Regal Orb",
+      "zhTW": "富豪石",
+      "metadataId": "Metadata/Items/Currency/CurrencyUpgradeMagicToRare",
+      "source": "https://poe2db.tw/tw/Regal_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Greater Regal Orb",
+      "zhTW": "高階富豪石",
+      "metadataId": "Metadata/Items/Currency/CurrencyUpgradeMagicToRare2",
+      "source": "https://poe2db.tw/tw/Greater_Regal_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Perfect Regal Orb",
+      "zhTW": "完美富豪石",
+      "metadataId": "Metadata/Items/Currency/CurrencyUpgradeMagicToRare3",
+      "source": "https://poe2db.tw/tw/Perfect_Regal_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Orb of Alchemy",
+      "zhTW": "點金石",
+      "metadataId": "Metadata/Items/Currency/CurrencyUpgradeToRare",
+      "source": "https://poe2db.tw/tw/Orb_of_Alchemy",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Exalted Orb",
+      "zhTW": "崇高石",
+      "metadataId": "Metadata/Items/Currency/CurrencyAddModToRare",
+      "source": "https://poe2db.tw/tw/Exalted_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Greater Exalted Orb",
+      "zhTW": "高階崇高石",
+      "metadataId": "Metadata/Items/Currency/CurrencyAddModToRare2",
+      "source": "https://poe2db.tw/tw/Greater_Exalted_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Perfect Exalted Orb",
+      "zhTW": "完美崇高石",
+      "metadataId": "Metadata/Items/Currency/CurrencyAddModToRare3",
+      "source": "https://poe2db.tw/tw/Perfect_Exalted_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Chaos Orb",
+      "zhTW": "混沌石",
+      "metadataId": "Metadata/Items/Currency/CurrencyRerollRare",
+      "source": "https://poe2db.tw/tw/Chaos_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Greater Chaos Orb",
+      "zhTW": "高階混沌石",
+      "metadataId": "Metadata/Items/Currency/CurrencyRerollRare2",
+      "source": "https://poe2db.tw/tw/Greater_Chaos_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Perfect Chaos Orb",
+      "zhTW": "完美混沌石",
+      "metadataId": "Metadata/Items/Currency/CurrencyRerollRare3",
+      "source": "https://poe2db.tw/tw/Perfect_Chaos_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Divine Orb",
+      "zhTW": "神聖石",
+      "metadataId": "Metadata/Items/Currency/CurrencyModValues",
+      "source": "https://poe2db.tw/tw/Divine_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Orb of Annulment",
+      "zhTW": "無效石",
+      "metadataId": "Metadata/Items/Currency/CurrencyRemoveMod",
+      "source": "https://poe2db.tw/tw/Orb_of_Annulment",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Fracturing Orb",
+      "zhTW": "破裂石",
+      "metadataId": "Metadata/Items/Currency/CurrencyFractureRare",
+      "source": "https://poe2db.tw/tw/Fracturing_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Vaal Orb",
+      "zhTW": "瓦爾寶珠",
+      "metadataId": "Metadata/Items/Currency/CurrencyCorrupt",
+      "source": "https://poe2db.tw/tw/Vaal_Orb",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Orb of Chance",
+      "zhTW": "機會石",
+      "metadataId": "Metadata/Items/Currency/CurrencyUpgradeRandomly",
+      "source": "https://poe2db.tw/tw/Orb_of_Chance",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Blacksmith's Whetstone",
+      "zhTW": "磨刀石",
+      "metadataId": "Metadata/Items/Currency/CurrencyWeaponQuality",
+      "source": "https://poe2db.tw/tw/Blacksmiths_Whetstone",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Armourer's Scrap",
+      "zhTW": "護甲片",
+      "metadataId": "Metadata/Items/Currency/CurrencyArmourQuality",
+      "source": "https://poe2db.tw/tw/Armourers_Scrap",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Arcanist's Etcher",
+      "zhTW": "奧術蝕刻師",
+      "metadataId": "Metadata/Items/Currency/CurrencyMagicQuality",
+      "source": "https://poe2db.tw/tw/Arcanists_Etcher",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    },
+    {
+      "en": "Glassblower's Bauble",
+      "zhTW": "玻璃彈珠",
+      "metadataId": "Metadata/Items/Currency/CurrencyFlaskQuality",
+      "source": "https://poe2db.tw/tw/Glassblowers_Bauble",
+      "verifiedOn": "2026-12-21",
+      "verification": "POE2DB tw individual page: English BaseType, Chinese BaseType, Type checked"
+    }
+  ]
+}

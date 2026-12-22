@@ -7,6 +7,7 @@ import bundled from "./data/mod-data.json";
 import { clearModCaches, type ModData } from "./item/possible-mods";
 import { parseItem, type ParsedItem } from "./item/parser";
 import { resolveFrench } from "./item/french";
+import { resolveZhTw } from "./item/zh-tw";
 import { logMessage } from "./updates";
 
 const REMOTE_URL = "https://raw.githubusercontent.com/andyanthoine/LazyPoe2/main/src/data/mod-data.json";
@@ -69,7 +70,7 @@ export function withRelics<T extends ModData>(d: T): T {
 }
 
 function use(downloaded: Stamped) {
-  const d = { ...withRelics(downloaded), es: downloaded.es ?? BUNDLED.es };
+  const d = { ...withRelics(downloaded), es: downloaded.es ?? BUNDLED.es, zhTW: downloaded.zhTW ?? BUNDLED.zhTW };
   // Data built before the trade stat ids were added keeps the ones of this version.
   Object.assign(modData, d.trade ? d : { ...d, trade: modData.trade ?? BUNDLED.trade });
   clearModCaches();
@@ -111,8 +112,8 @@ export async function refreshModData(): Promise<void> {
   }
 }
 
-/** Parses copied item text (English or French game client) against the data in use. */
+/** Parses copied item text against the data in use. */
 export function readItem(text: string): ParsedItem | null {
   const item = parseItem(text);
-  return item && resolveFrench(item, modData);
+  return item && (item.language === "zh-TW" ? resolveZhTw(item, modData) : resolveFrench(item, modData));
 }

@@ -9,5 +9,6 @@ export function gemQuery(item:ParsedItem,status:string="securable"):object{
  }},sort:{price:"asc"}};
 }
 export function canPriceCheck(item:ParsedItem):boolean{
+  if (item.language === "zh-TW") return false;
  return !item.unidentified && (!!item.gem || ["Normal","Magic","Rare","Unique"].includes(item.rarity));
 }

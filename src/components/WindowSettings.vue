@@ -1,27 +1,18 @@
 <script setup lang="ts">
 // Startup and how to open the LazyPoe2 window: hot corner (the shortcut is in the Shortcuts section).
 import { onMounted, onUnmounted, ref } from "vue";
-import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { t } from "../i18n";
+import { language, t } from "../i18n";
+import { normalizeTheme } from "../theme";
+import ZhTwPreviewSettings from "./ZhTwPreviewSettings.vue";
 import LanguagePicker from "./LanguagePicker.vue";
 
 const settings = ref<Settings | null>(null);
-/** Start with Windows: stored by Windows itself (Run key), not in the settings file. */
-const autostart = ref(false);
-/**
- * Development build: it would register its own exe (target\debug, with a console window) to start
- * with Windows. Only unticking is allowed then.
- */
-const devBuild = import.meta.env.DEV;
 
-async function toggleAutostart() {
-  try {
-    await (autostart.value ? disable() : enable());
-  } finally {
-    autostart.value = await isEnabled();
-  }
+async function toggleQuitWithGame() {
+  if (!settings.value) return;
+  settings.value = await saveSettings({ quitWithGame: !settings.value.quitWithGame });
 }
 
 async function update(change: Partial<Settings["hotCorner"]>) {
@@ -36,8 +27,8 @@ function setDelay(e: Event) {
 
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
-  settings.value = await getSettings();
-  autostart.value = await isEnabled().catch(() => false);
+  settings.value = await getSettings().catch(() => null);
+  if (!settings.value) return;
   unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
 });
 onUnmounted(() => unlisten?.());
@@ -45,18 +36,34 @@ onUnmounted(() => unlisten?.());
 
 <template>
   <section v-if="settings" class="window-settings">
+    <h2>{{ t("Theme") }}</h2>
+    <label>{{ t("Theme") }}
+      <select class="theme-select" :value="normalizeTheme(settings.theme)" @change="saveSettings({ theme: ($event.target as HTMLSelectElement).value as Settings['theme'] })">
+        <option value="amethyst">{{ t("Amethyst and gold") }}</option>
+        <option value="minimal">{{ t("Minimal") }}</option>
+      </select>
+    </label>
+    <p class="help">{{ t("Changes all windows immediately. Screen note styles and item colors stay yours.") }}</p>
     <h2>{{ t("Language") }}</h2>
     <LanguagePicker />
-    <p v-if="settings.language === 'es'" class="help">{{ t("The names of items, currencies and modifiers stay in English for now.") }}</p>
+    <p v-if="settings?.language === 'es'" class="help">{{ t("The names of items, currencies and modifiers stay in English for now.") }}</p>
     <p class="help">{{ t("Items copied from a French game client are read too, whatever this setting.") }}</p>
 
+    <ZhTwPreviewSettings v-if="language === 'zh-TW'" />
+    <template v-if="settings">
     <h2 class="next">{{ t("Startup and window") }}</h2>
     <label class="check startup">
-      <input type="checkbox" :checked="autostart" :disabled="devBuild && !autostart" @change="toggleAutostart" />
+      <input type="checkbox" disabled />
       <span>
         <span class="name">{{ t("Start with Windows") }}</span>
-        <span class="help">{{ t("LazyPoe2 waits in the tray, ready when you start the game.") }}</span>
-        <span v-if="devBuild" class="help">{{ t("Development build: set it in the installed LazyPoe2, or this build would start with Windows.") }}</span>
+        <span class="help">{{ t("Off") }}</span>
+      </span>
+    </label>
+    <label class="check">
+      <input type="checkbox" :checked="settings.quitWithGame" @change="toggleQuitWithGame" />
+      <span>
+        <span class="name">{{ t("Quit LazyPoe2 when Path of Exile 2 closes") }}</span>
+        <span class="help">{{ t("After the game has run, LazyPoe2 quits once it stays closed for 10 seconds, so a restart doesn't count.") }}</span>
       </span>
     </label>
     <label class="check">
@@ -82,10 +89,13 @@ onUnmounted(() => unlisten?.());
       </label>
     </div>
     <p class="help">{{ t("You can also set a shortcut to open the window, under Shortcuts, or click the tray icon.") }}</p>
+    </template>
   </section>
 </template>
 
 <style scoped>
+.theme-select { background:#211c16; color:#e8e2d0; border:1px solid #6b604c; border-radius:3px; padding:.35rem .5rem; margin-left:.5rem; max-width:100%; }
+.theme-select:focus-visible { outline:2px solid #c9aa71; outline-offset:2px; }
 .window-settings { margin-top: 1.2rem; }
 h2 { font-size: 1.1rem; color: #d8b36a; margin: 0 0 0.4rem; }
 h2.next { margin-top: 1rem; }

@@ -2,12 +2,15 @@
 import GameTerms from "./GameTerms.vue";
 import UtilityCrafts from "./UtilityCrafts.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
-import { modData, readItem } from "../mod-data";
-import { compareEffects, compareTotals, groupEffects } from "../item/compare-effects";
+import { provisionalGear } from "../zh-tw-local";
+import { localCraft } from "../zh-tw-craft-local";
+import { modData, modDataVersion, readItem } from "../mod-data";
+import { compareEffects, compareSupported, compareTotals, groupEffects } from "../item/compare-effects";
 import { gameName, itemModText, language, t } from "../i18n";
 import type { ItemSection } from "../settings";
 import { chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
 import { affixSlots, canBeRare, isSimpleCopy, type ParsedItem } from "../item/parser";
+import { unreadZhTwLines } from "../item/zh-tw";
 import { weaponDps } from "../item/weapon";
 import { TOOLTIP_HIGHLIGHT } from "../tooltip";
 import { gearSlotsFor, inactiveSlot, slotTitle } from "../item/gear-slots";
@@ -88,7 +91,7 @@ const emit = defineEmits<{
   rules: [rules: ItemRules];
   saveGear: [slot: string, text: string | null];
   /** The item's colours for the overlay's title bar or border: its most frequent tier mark, its verdict. */
-  frame: [colours: { grade?: string; score?: string }];
+  frame: [colours: { grade?: string; score?: string } | null];
 }>();
 
 // Gear score: the sum of the modifiers' points by the profile's rules, with its verdict.
@@ -128,9 +131,11 @@ const mine = computed(() => {
 });
 /** Passives the item allocates, its own or anointed, outside the modifiers. */
 const allocated = computed(() => [...(props.item.allocations ?? []), ...props.item.enchants.filter((l) => l.startsWith("Allocates "))]);
+/** A zh-TW side (this item or the saved one): no comparison rather than missing values shown as zero. */
+const compareBlocked = computed(() => !!mine.value && !compareSupported(props.item, mine.value));
 const effectRows = computed(() => mine.value ? compareEffects(props.item, mine.value, modData) : []);
 const effectGroups = computed(() => groupEffects(effectRows.value));
-const mineScore = computed(() => (mine.value && score.value && props.rules ? itemScore(mine.value, modData, props.rules) : undefined));
+const mineScore = computed(() => (mine.value && !compareBlocked.value && score.value && props.rules ? itemScore(mine.value, modData, props.rules) : undefined));
 /** Weapon, defence and total values of both items, side by side (the price check's rows). */
 const compareRows = computed(() => (mine.value ? compareTotals(props.item, mine.value, modData) : []));
 /** The compare shortcut: the first saved slot's comparison, or the notice that none is saved. */
@@ -245,6 +250,13 @@ const modText = (english: string) => itemModText(english, props.item.language);
 /** Relics (Trial of the Sekhemas): no crafting, possible mods or gear comparison here. */
 const relic = computed(() => isRelic(props.item, data));
 const possible = computed(() => (relic.value ? undefined : possibleMods(props.item, data)));
+const zhTwPreview = computed(() => provisionalGear(props.item, data));
+const unresolvedZhTw = computed(() => props.item.language === "zh-TW" && !possible.value);
+const unreadLines = computed(() => (props.item.language === "zh-TW" ? unreadZhTwLines(props.item) : []));
+/** The imported zh-TW craft data was built for other mod data (e.g. after a mod-data update): its mappings are off. */
+const staleZhTwCraft = computed(() => props.item.language === "zh-TW" && !!localCraft.value && localCraft.value.catalog.repoeVersion !== modDataVersion.version);
+// The initial zh-TW slice verifies affix identity and the base pool, not currency-specific simulations.
+const currencyEnabled = computed(() => props.item.language !== "zh-TW");
 
 const corruptions = computed(() => (possible.value ? corruptionFamilies(possible.value.baseName, data) : []));
 const desecrated = computed(() => desecratedMods(props.item, data));
@@ -292,7 +304,7 @@ const gradeOf = (id: CurrencyId): Grade => {
 };
 /** Ticked currencies, in the bar's order, with what each can add (the bar may be closed). */
 const picked = computed(() =>
-  possible.value
+  currencyEnabled.value && possible.value
     ? AVAILABLE_CURRENCIES.filter((c) => selected.value.includes(c.id)).map((c) => ({
         currency: c,
         grade: gradeOf(c.id),
@@ -309,7 +321,7 @@ const currencyErrors = computed(() =>
   Object.fromEntries(
     AVAILABLE_CURRENCIES.map((c) => [
       c.id,
-      possible.value ? applyCurrency(props.item, possible.value, c.id, defaultGrade(c), baseContext.value).error : relic.value ? RELIC_NOTE : "Unknown base type.",
+      currencyEnabled.value && possible.value ? applyCurrency(props.item, possible.value, c.id, defaultGrade(c), baseContext.value).error : relic.value ? RELIC_NOTE : "Unknown base type.",
     ]),
   ),
 );
@@ -334,7 +346,7 @@ watch(
  */
 const noneApplies = computed(
   () =>
-    !picked.value.some((p) => !p.outcome.error) &&
+    currencyEnabled.value && !picked.value.some((p) => !p.outcome.error) &&
     (selected.value.length > 0 || (!touched.value && props.defaultCurrencies.length > 0)),
 );
 /**
@@ -490,7 +502,7 @@ const splitChances = computed(
     groups.value.some((g) => showPossible(g) && g.slot.used < g.slot.max),
 );
 const chances = computed(() => {
-  if (!props.showChances || adders.value > 1 || adding.value.some((p) => p.currency.id === "desecrate")) return null;
+  if (!currencyEnabled.value || !props.showChances || adders.value > 1 || adding.value.some((p) => p.currency.id === "desecrate")) return null;
   const listed = groups.value.filter((g) => showPossible(g));
   const one = adding.value[0];
   if (one?.currency.id === "chaos") return chaosChances(chaosSides(one.outcome));
@@ -506,7 +518,7 @@ const chances = computed(() => {
 });
 /** With several adding currencies picked: the chances of each one, over what it alone can add. */
 const chancesBy = computed(() => {
-  if (!props.showChances || adders.value < 2) return null;
+  if (!currencyEnabled.value || !props.showChances || adders.value < 2) return null;
   const families = listedFamilies() as CombinedFamily[];
   return adding.value.map(({ currency: { id }, outcome }) => {
     if (id === "desecrate") return { id, chances: null };
@@ -591,6 +603,7 @@ function sharesTitle(family: CombinedFamily): string {
 
 /** Title of the "can roll" list when no currency is picked. */
 function possibleTitle(group: (typeof groups.value)[number]): string {
+  if (!currencyEnabled.value) return t("Possible modifiers");
   if (group.slot.used < group.slot.max) return t("Can roll");
   if (props.item.rarity === "Normal") return t("Can roll after an upgrade (Transmutation or Alchemy Orb)");
   if (!canBeRare(props.item)) return t("Can roll after removing a mod (Orb of Annulment)");
@@ -603,6 +616,7 @@ function possibleTitle(group: (typeof groups.value)[number]): string {
  * (Chaos Orb, Orb of Annulment, Alchemy on a Magic item, essence or bone on a full Rare…).
  */
 function destructiveTitle(group: (typeof groups.value)[number]): boolean {
+  if (!currencyEnabled.value) return false;
   if (combined.value)
     return picked.value.some((p) => !p.outcome.error && p.outcome[group.key] !== null && p.outcome.destructive);
   if (group.slot.used < group.slot.max || props.item.rarity === "Normal") return false;
@@ -672,7 +686,7 @@ watch(
   (colours) => emit("frame", colours),
   { immediate: true, deep: true },
 );
-onUnmounted(() => emit("frame", {}));
+onUnmounted(() => emit("frame", null));
 
 // The name's height: a coloured title bar keeps the currency bar under it (OverlayView's CSS).
 const head = ref<HTMLElement>();
@@ -698,7 +712,7 @@ onUnmounted(() => headObserver.disconnect());
     <p class="meta">
       <span v-if="item.rarity === 'Magic' && baseName !== item.baseType">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
       <span v-else-if="item.baseLabel && item.rarity === 'Magic'">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
-      {{ item.language === "fr" || language === "fr" ? (item.itemClassLabel ?? item.itemClass) : item.itemClass
+      {{ item.language === "zh-TW" || item.language === "fr" || language === "fr" ? (item.itemClassLabel ?? item.itemClass) : item.itemClass
       }}<span v-if="defenceType"> ({{ defenceType }})</span> · {{ t(item.rarity) }}
       <span v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</span>
       <span v-if="item.corrupted" class="warn"> · {{ t("Corrupted") }}</span>
@@ -756,6 +770,9 @@ onUnmounted(() => headObserver.disconnect());
         <span>{{ t("This item") }}</span>
         <span>{{ t("Mine: {name}", { name: mine.name || mine.baseType }) }}</span>
       </p>
+      <p v-if="compareBlocked" class="warn">{{ language === "zh-TW"
+        ? "繁中裝備的傷害、防禦與抗性數值尚未完整解析，暫不提供裝備比較，以免把未讀到的數值當成 0。詞綴池等其他功能不受影響。"
+        : "Comparison with Traditional Chinese gear is not available yet: its damage, defence and resistance values are not fully read, and missing values must not show as zero." }}</p>
       <p v-if="score && mineScore" class="compare-row score-row">
         <span class="label">{{ t("Gear score") }}</span>
         <b>{{ score.total }}</b><b>{{ mineScore.total }}</b>
@@ -774,7 +791,7 @@ onUnmounted(() => headObserver.disconnect());
         </p>
       </section>
       <p v-if="effectRows.length" class="manual">{{ t("Changes show This item − Mine, not whether an effect is better. No character DPS or recovery is inferred.") }}</p>
-      <p v-if="!compareRows.length && !effectRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
+      <p v-if="!compareBlocked && !compareRows.length && !effectRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
       <p class="manual">{{ t(MANUAL) }}</p>
     </div>
     <p v-if="dps && !hidden.includes('dps')" class="dps" :title="dpsTitle">
@@ -789,6 +806,15 @@ onUnmounted(() => headObserver.disconnect());
     <p v-if="item.unidentified && item.rarity !== 'Normal'" class="warn">
       {{ t("Unidentified: its modifiers stay hidden until you identify it, so the free slots below aren't real.") }}
     </p>
+    <p v-else-if="unresolvedZhTw" class="warn">{{ item.corrupted || item.sanctified || item.mirrored
+      ? (language === "zh-TW" ? "這件物品無法修改。" : "This item cannot be modified.")
+      : staleZhTwCraft
+        ? (language === "zh-TW" ? "已匯入的繁中工藝資料與目前遊戲資料版本不符，已停用。請到「選項 → 語言與視窗 → 繁中裝備資料」重新匯入相符版本。" : "The imported Traditional Chinese craft data is for another mod data version and is disabled. Import a matching file in Options → Language and window.")
+        : (language === "zh-TW" ? "尚無法確認這件物品的所有詞綴，暫停工藝預測。" : "Some modifiers could not be verified. Crafting predictions are unavailable.")
+          + (unreadLines.length ? (language === "zh-TW" ? `認不出：${unreadLines.join("、")}` : ` Not recognized: ${unreadLines.join(", ")}`) : "") }}</p>
+    <p v-else-if="unreadLines.length" class="warn unread">{{ language === "zh-TW"
+      ? `認不出：${unreadLines.join("、")}。下面的預測沒有把它算進去，可能不準。`
+      : `Not recognized: ${unreadLines.join(", ")}. The predictions below don't take it into account and may be off.` }}</p>
     <p v-else-if="isSimpleCopy(item)" class="warn">{{ t("Simple copy: affix types and tiers are missing.") }}</p>
     <p v-else-if="relic" class="info">{{ t("Crafting isn't shown for relics.") }}</p>
     <p v-else-if="!possible" class="warn">{{ t("Unknown base type: possible mods unavailable.") }}</p>
@@ -854,10 +880,28 @@ onUnmounted(() => headObserver.disconnect());
       <p v-if="!p.outcome.error && p.outcome.info" class="info">{{ t(p.outcome.info) }}</p>
     </div>
 
-    <UtilityCrafts v-if="props.currencyBar && !relic" :item="item" :item-class="itemClass" :base-name="possible?.baseName" :units="props.priceUnits" />
+    <UtilityCrafts v-if="props.currencyBar && !relic && currencyEnabled" :item="item" :item-class="itemClass" :base-name="possible?.baseName" :units="props.priceUnits" />
+
+    <details v-if="zhTwPreview" class="meta">
+      <summary>{{ language === "zh-TW" ? "本機資料的可能對照（未查證）" : "Local matches (unverified)" }}</summary>
+      <p v-if="zhTwPreview.base">{{ zhTwPreview.base }}</p>
+      <ul v-if="zhTwPreview.stats.length">
+        <li v-for="line in zhTwPreview.stats" :key="line">{{ line }}</li>
+      </ul>
+    </details>
+    <p v-for="line in item.footer" :key="line" class="meta">{{ line }}</p>
+    <ul v-if="item.language === 'zh-TW' && item.mods.length" class="current">
+      <li v-for="(mod, index) in (unresolvedZhTw ? item.mods : item.mods.filter(m => m.kind === 'implicit'))" :key="index">
+        <span v-if="mod.tier !== undefined" class="tier">T{{ mod.tier }}</span>
+        <span class="mod-lines">
+          <span v-if="mod.nameLabel ?? mod.name">{{ mod.nameLabel ?? mod.name }}</span>
+          <span v-for="(line, lineIndex) in mod.lines" :key="lineIndex">{{ line }}</span>
+        </span>
+      </li>
+    </ul>
 
     <!-- A unique has no prefixes or suffixes to craft: its own modifiers instead. -->
-    <div v-if="uniqueMods.length" class="group unique-mods">
+    <div v-if="!unresolvedZhTw && uniqueMods.length" class="group unique-mods">
       <h3>{{ t("Unique modifiers") }}</h3>
       <ul class="current">
         <li v-for="(mod, i) in uniqueMods" :key="i" :class="{ implicit: mod.kind === 'implicit' }">
@@ -865,7 +909,7 @@ onUnmounted(() => headObserver.disconnect());
         </li>
       </ul>
     </div>
-    <div v-else class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
+    <div v-else-if="!unresolvedZhTw" class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
     <div v-for="group in groups" :key="group.label" class="group">
       <h3>
         {{ t(group.label) }} {{ group.slot.used }}/{{ group.slot.max }}
@@ -993,7 +1037,7 @@ onUnmounted(() => headObserver.disconnect());
       {{ t("Data: {source} {version}.", { source: data.source, version: data.version }) }}
     </p>
   </section>
-  <aside v-if="currencyBar" class="currency-bar">
+  <aside v-if="currencyBar && currencyEnabled" class="currency-bar">
     <div v-for="(column, i) in barColumns" :key="i" class="bar-column">
     <button
       v-for="c in column"

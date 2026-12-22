@@ -1,0 +1,8 @@
+Item Class: Quivers
+Rarity: Magic
+Sacral Quiver of Skewering
+--------
+Item Level: 70
+--------
+{ Suffix Modifier "of Skewering" (Tier: 2) }
++22(21-23)% Surpassing chance to Pierce a target

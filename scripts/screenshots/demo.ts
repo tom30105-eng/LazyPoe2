@@ -11,12 +11,100 @@ import { applyChanges } from "../../src/settings";
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "overlay";
 const fixtures = import.meta.glob("../../src/item/fixtures/*.txt", { query: "?raw", import: "default", eager: true });
-const fixtureText = fixtures[`../../src/item/fixtures/${params.get("item") ?? "rare-crossbow"}.txt`] as string;
+const EMOTIONS = ["Diluted Liquid Greed", "Diluted Liquid Guilt", "Diluted Liquid Ire", "Liquid Despair", "Liquid Disgust", "Liquid Envy", "Liquid Paranoia", "Concentrated Liquid Fear", "Concentrated Liquid Isolation", "Concentrated Liquid Suffering"];
+/** Items no fixture shows: written for the demo, not copied from the game. */
+const MADE: Record<string, string> = {
+  "made-jewel": `Item Class: Jewels
+Rarity: Rare
+Dusk Shard
+Emerald
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Fletcher's" (Tier: 1) — Damage, Attack }
+12(6-16)% increased Damage with Bows
+{ Suffix Modifier "of Haste" (Tier: 1) — Attack, Speed }
+3(2-4)% increased Attack Speed`,
+  "made-dagger": `Item Class: Daggers
+Rarity: Rare
+Viper Stinger
+Charged Dirk
+--------
+Quality: +10% (augmented)
+--------
+Item Level: 60
+--------
+{ Prefix Modifier "Serrated" (Tier: 7) — Damage, Physical, Attack }
+53(50-64)% increased Physical Damage
+{ Prefix Modifier "Champion's" (Tier: 4) — Damage, Physical, Attack }
+53(45-54)% increased Physical Damage
++120(98-123) to Accuracy Rating
+{ Suffix Modifier "of Shining" (Tier: 3) — Attack }
++10(10-20) to Accuracy Rating
+5% increased Light Radius`,
+  "made-dagger-full": `Item Class: Daggers
+Rarity: Rare
+Viper Stinger
+Charged Dirk
+--------
+Item Level: 60
+--------
+{ Prefix Modifier "Serrated" (Tier: 7) — Damage, Physical, Attack }
+53(50-64)% increased Physical Damage
+{ Prefix Modifier "Champion's" (Tier: 4) — Damage, Physical, Attack }
+53(45-54)% increased Physical Damage
++120(98-123) to Accuracy Rating
+{ Suffix Modifier "of Shining" (Tier: 3) — Attack }
++10(10-20) to Accuracy Rating
+5% increased Light Radius
+{ Suffix Modifier "of Ease" (Tier: 5) — Attack, Speed }
+9(8-10)% increased Attack Speed
+{ Suffix Modifier "of Menace" (Tier: 6) — Attack, Critical }
+12(10-14)% increased Critical Hit Chance`,
+  "made-amulet": `Item Class: Amulets
+Rarity: Rare
+Dusk Charm
+Gold Amulet
+--------
+Item Level: 80
+--------
+{ Implicit Modifier }
+14(12-20)% increased Rarity of Items found
+--------
+{ Prefix Modifier "Virile" (Tier: 3) — Life }
++92(85-99) to maximum Life
+{ Suffix Modifier "of the Furnace" (Tier: 6) — Elemental, Fire, Resistance }
++17(16-20)% to Fire Resistance`,
+  "made-amulet-instilled": `Item Class: Amulets
+Rarity: Rare
+Dusk Charm
+Gold Amulet
+--------
+Item Level: 80
+--------
+Allocates Succour (enchant)
+--------
+{ Prefix Modifier "Virile" (Tier: 3) — Life }
++92(85-99) to maximum Life`,
+  "made-gem": `Item Class: Skill Gems
+Rarity: Gem
+Repulsion
+--------
+Level: 13
+Quality: +5%
+--------
+Sockets: G G G`,
+};
+const wanted = params.get("item") ?? "rare-crossbow";
+const plainText = MADE[wanted] ?? (fixtures[`../../src/item/fixtures/${wanted}.txt`] as string);
+/** &corrupted=1: the same item, Corrupted. */
+const fixtureText = params.get("corrupted") ? `${plainText.trimEnd()}\n--------\nCorrupted` : plainText;
 // &fractured=1: the first prefix is fractured.
 const itemText = params.get("fractured") ? fixtureText.replace("{ Prefix Modifier", "{ Fractured Prefix Modifier") : fixtureText;
 
 const settings = {
   notepad: [],
+  noteDetails: [],
   shortcuts: {
     // ?modkey=F5: the mod check on a plain key, to show the warning in the options (&modctrl=1: with Ctrl).
     modCheck: params.get("modkey")
@@ -33,10 +121,14 @@ const settings = {
     keepOpen: { code: "ShiftLeft", vk: 0x10, modifiers: [], label: "Shift" },
     closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
     notepad: { code: "", vk: 0, modifiers: [], label: "Not set" },
+    advancedCrafting: { code: "", vk: 0, modifiers: [], label: "Not set" },
+    advancedTrading: { code: "", vk: 0, modifiers: [], label: "Not set" },
     showWindow: { code: "", vk: 0, modifiers: [], label: "Not set" },
   },
   hotCorner: { enabled: true, corner: "topRight", delayMs: 2000, inGame: true },
-  overlay: { scale: 1, position: null, opacity: 0.96, hiddenSections: (params.get("hide") ?? "").split(",").filter(Boolean), twoColumns: params.get("columns") !== "1", currencyBar: params.get("currencies") !== "0", pinnedStays: true, strikeRemoved: params.get("strike") !== "0" },
+  overlay: { scale: Number(params.get("scale") ?? 1), position: null, opacity: 0.96, hiddenSections: (params.get("hide") ?? "").split(",").filter(Boolean), twoColumns: params.get("columns") !== "1", currencyBar: params.get("currencies") !== "0", pinnedStays: true, strikeRemoved: params.get("strike") !== "0" },
+  theme: params.get("theme") ?? "amethyst",
+  themeMigrated: true,
   language: params.get("lang") ?? "en",
   showChances: true,
   // &marks=1: a few waystone mods marked, and a second profile.
@@ -104,7 +196,7 @@ const settings = {
   chatCommands: params.get("chat") === "1",
   playedCommand: params.get("played") === "1",
   altShortcuts: Object.fromEntries(
-    ["modCheck", "modCheckSticky", "screenRead", "tradeSearch", "tradeSite", "compare", "hideout", "keepOpen", "closeOverlay", "showWindow", "notepad"].map((k) => [
+    ["modCheck", "modCheckSticky", "screenRead", "tradeSearch", "tradeSite", "compare", "hideout", "keepOpen", "closeOverlay", "showWindow", "notepad", "advancedCrafting", "advancedTrading"].map((k) => [
       k,
       k === "modCheck" && params.get("alt") ? { code: "Mouse4", vk: 0x05, modifiers: [], label: "Mouse Back" } : { code: "", vk: 0, modifiers: [], label: "None" },
     ]),
@@ -113,6 +205,7 @@ const settings = {
   optionsCollapsed: [],
   optionsHidden: [],
   checkUpdates: true,
+  quitWithGame: false,
   lastUpdateCheck: Math.floor(Date.now() / 1000),
   supporter: null,
   lastSeenVersion: params.get("seen") ?? "0.3.6",
@@ -121,6 +214,9 @@ const settings = {
 // The overlay view loads with ?view=overlay, like the real overlay window.
 if (view === "overlay" && !location.search.includes("view=overlay")) history.replaceState(null, "", `?view=overlay&${location.search.slice(1)}`);
 mockWindows(view === "overlay" ? "overlay" : "main");
+interface Saved { id: string; kind: string; name: string; [key: string]: unknown }
+/** The saved crafts and trades, kept while the page is open. */
+let saved: Saved[] = [];
 mockIPC(
   (cmd, args) => {
     switch (cmd) {
@@ -129,6 +225,21 @@ mockIPC(
       case "save_settings":
         // Kept, so the next read sees it (as the app does).
         return Object.assign(settings, applyChanges<object>(settings, (args as { changes: object }).changes));
+      case "saved_list":
+        return { entries: saved.filter((e) => e.kind === (args as { kind: string }).kind).map(({ data: _data, ...e }) => e), unreadable: 0, source: "saved" };
+      case "saved_get":
+        return structuredClone(saved.find((e) => e.id === (args as { id: string }).id));
+      case "saved_put": {
+        const { entry } = args as { entry: Saved };
+        saved = [...saved.filter((e) => e.id !== entry.id), JSON.parse(JSON.stringify(entry))];
+        return;
+      }
+      case "saved_rename":
+        saved = saved.map((e) => (e.id === (args as { id: string }).id ? { ...e, name: (args as { name: string }).name } : e));
+        return;
+      case "saved_delete":
+        saved = saved.filter((e) => e.id !== (args as { id: string }).id);
+        return;
       case "price_leagues":
         return [
           { name: "Conquerors of Wraeclast", displayName: "Conquerors of Wraeclast", hardcore: false, indexed: true },
@@ -144,16 +255,17 @@ mockIPC(
             { id: "divine", name: "Divine Orb" }, { id: "exalted", name: "Exalted Orb" }, { id: "chaos", name: "Chaos Orb" },
             { id: "greater-chaos", name: "Greater Chaos Orb" }, { id: "annul", name: "Orb of Annulment" },
             { id: "regal", name: "Regal Orb" }, { id: "alch", name: "Orb of Alchemy" },
+            // The Potent ones without a price, on purpose.
+            ...EMOTIONS.map((name) => ({ id: name, name })),
           ],
           lines: [
             { id: "divine", primaryValue: 1, volumePrimaryValue: 4.8, sparkline: { totalChange: 12.4, data: [0, 1.5, 3, 2.2, 6, 9.1, 12.4] } },
             { id: "exalted", primaryValue: 0.00667 }, { id: "chaos", primaryValue: 0.0383 },
             { id: "greater-chaos", primaryValue: 0.21 }, { id: "annul", primaryValue: 0.12 },
             { id: "regal", primaryValue: 0.0021 }, { id: "alch", primaryValue: 0.0018 },
+            ...EMOTIONS.map((id, i) => ({ id, primaryValue: 0.002 * (i + 1) ** 2 })),
           ],
         };
-      case "trade_login_status":
-        return params.get("login") === "1";
       case "trade_exchange":
         return {
           total: 562,
@@ -201,6 +313,18 @@ mockIPC(
             ],
           },
         }));
+      // A screen note (view=note): unlocked unless locked=1; moves and resizes are only recorded.
+      case "read_note":
+        return {
+          text: params.get("note") ?? "poison nodes",
+          details: { mode: "text", lines: [], title: "", showTitle: false, appearance: { pinned: true, font: "sans-serif", size: 20, color: "#e8e2d0", background: 0.8, x: 100, y: 200, width: 320, height: 180 } },
+          unlocked: params.get("locked") !== "1",
+        };
+      case "move_note":
+      case "resize_note":
+      case "edit_note":
+        ((window as unknown as { noteCalls?: unknown[] }).noteCalls ??= []).push({ cmd, ...(args as object) });
+        return null;
       case "overlay_max_height":
         return Number(params.get("maxh") ?? 4000);
       case "take_pending_crash":
@@ -247,7 +371,9 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   if (params.get("options")) {
     (document.querySelector(".gear") as HTMLElement | null)?.click();
   } else {
-    await emit("item-copy", { status: "copied", text: itemText, trade: (params.get("trade") as "panel" | null) ?? undefined });
+    // &item=none: the shortcut pressed with no item under the cursor.
+    if (wanted === "none") await emit("item-copy", { status: "failed", error: "No item", trade: params.get("trade") ?? undefined });
+    else await emit("item-copy", { status: "copied", text: itemText, trade: (params.get("trade") as "panel" | null) ?? undefined });
     await wait(200);
     if (view === "overlay") (document.querySelector(".currency-toggle") as HTMLElement | null)?.click();
   }

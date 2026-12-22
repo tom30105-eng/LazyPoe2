@@ -10,7 +10,7 @@ const EXCHANGE_SITE = "https://www.pathofexile.com/trade2/exchange/poe2";
  * or the exchange knows); undefined for equipment and anything else.
  */
 export function marketName(item: ParsedItem, data: ModData, prices: Record<string, number> = {}): string | undefined {
-  if(item.gem)return undefined; // Named gems use level/quality item searches, not currency exchange.
+  if(item.language === "zh-TW" || item.gem)return undefined; // Named gems use level/quality item searches, not currency exchange.
   if (item.mods.length || ["Magic", "Rare", "Unique"].includes(item.rarity)) return undefined;
   const names = [item.name, item.baseType].filter((n): n is string => !!n);
   return names.find((n) => n in prices || !!data.exchange?.[n]);
@@ -25,8 +25,12 @@ const HAVE = ["exalted", "divine", "chaos"];
 export function exchangeUrl(name: string, data: ModData, league: string, saleType?: string): string | undefined {
   const id = data.exchange?.[name];
   if (!id) return undefined;
-  const q = { exchange: { status: { option: status(saleType) }, have: HAVE, want: [id] } };
-  return `${EXCHANGE_SITE}/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(q))}`;
+  return exchangeSearchUrl({ status: { option: status(saleType) }, have: HAVE, want: [id] }, league);
+}
+
+/** Address opening an exchange search on the official trade site. */
+export function exchangeSearchUrl(exchange: object, league: string): string {
+  return `${EXCHANGE_SITE}/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify({ exchange }))}`;
 }
 
 /** The exchange request for an item's sellers, cheapest first (sent by the backend). */
@@ -37,6 +41,8 @@ export function exchangeQuery(id: string, saleType?: string): object {
 /** One seller's offer: `pay` of a currency for `get` of the item, `stock` of it in store. */
 export interface Offer {
   id: string;
+  /** The exchange id of what is sold. */
+  item: string;
   /** For one item, in `currency`. */
   price: number;
   currency: string;
@@ -46,8 +52,6 @@ export interface Offer {
   seller: string;
   account: string;
   indexed: string;
-  /** Only with the user's login: the ticket of the trade site's Travel to Hideout button. */
-  hideoutToken?: string;
 }
 
 /** Sort the returned offers by unit cost in one common currency. Unknown rates stay last. */
@@ -75,6 +79,7 @@ export function exchangeOffers(answer: { result?: Record<string, any> | any[] })
       const get = Number(o?.item?.amount) || 1;
       return {
         id: `${x.id}-${i}`,
+        item: o?.item?.currency ?? "",
         price: pay / get,
         currency: o?.exchange?.currency ?? "",
         pay,
@@ -83,7 +88,6 @@ export function exchangeOffers(answer: { result?: Record<string, any> | any[] })
         seller: (x.listing?.account?.lastCharacterName ?? x.listing?.account?.name ?? "").replace(/#\d+$/, ""),
         account: x.listing?.account?.name ?? "",
         indexed: x.listing?.indexed ?? "",
-        hideoutToken: x.listing?.hideout_token ?? o?.item?.hideout_token,
       } satisfies Offer;
     }),
   );

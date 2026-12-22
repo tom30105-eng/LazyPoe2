@@ -2,9 +2,18 @@ import { expect, it } from "vitest";
 import { ES } from "./i18n-es";
 import frenchSource from "./i18n.ts?raw";
 import { dictionaryKeys } from "./i18n-keys";
+import { PENDING_TRANSLATION } from "./i18n-pending";
+import { CRAFT_FAMILIES } from "./item/craft-catalogue";
+import { TRADE_DATA } from "./item/advanced-trade";
 
 const FR = new Set(dictionaryKeys(frenchSource, "FR"));
-const missing = (texts: Iterable<string>) => [...new Set(texts)].filter((text) => !FR.has(text) || !(text in ES));
+const PENDING = new Set(PENDING_TRANSLATION);
+const missing = (texts: Iterable<string>) => [...new Set(texts)].filter((text) => !PENDING.has(text) && (!FR.has(text) || !(text in ES)));
+
+it("beta English-only texts are listed once and have no translation yet", () => {
+  expect(PENDING.size).toBe(PENDING_TRANSLATION.length);
+  expect(PENDING_TRANSLATION.filter((text) => FR.has(text) || text in ES)).toEqual([]);
+});
 const unescape = (text: string) => text.replace(/\\(.)/g, "$1");
 
 it("French and Spanish translate the same texts", () => {
@@ -23,6 +32,37 @@ it("every text written in a t() of the interface has a French and a Spanish vers
     }
   }
   expect(texts.length).toBeGreaterThan(400);
+  expect(missing(texts)).toEqual([]);
+});
+
+// Advanced Crafting: reasons, questions and families reach t() through data, marked by say() or listed.
+it("every text of Advanced Crafting is listed", () => {
+  const files = import.meta.glob(["./item/craft-catalogue.ts", "./item/craft-simulation.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const texts: string[] = CRAFT_FAMILIES.map((f) => f.name);
+  for (const source of Object.values(files)) for (const m of source.matchAll(/(?<![\w.$])say\(\s*(["'])((?:\\.|(?!\1).)+)\1/g)) texts.push(unescape(m[2]!));
+  expect(texts.length).toBeGreaterThan(80);
+  expect(missing(texts)).toEqual([]);
+});
+
+// Advanced Trading: the trade site's own labels and the texts marked by say().
+it("every text of Advanced Trading is listed", () => {
+  const files = import.meta.glob(["./item/advanced-trade.ts", "./components/AdvancedTrading.vue"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const texts: string[] = [...TRADE_DATA.statGroups, ...TRADE_DATA.items, ...TRADE_DATA.exchange].map((g) => g.label);
+  for (const g of TRADE_DATA.filters) {
+    if (g.title) texts.push(g.title);
+    for (const f of g.filters) for (const text of [f.text, f.tip, f.input?.placeholder, ...(f.option?.options.map((o) => o.text) ?? [])]) if (text) texts.push(text);
+  }
+  for (const source of Object.values(files)) for (const m of source.matchAll(/(?:(?<![\w.$])say\(\s*|label: )(["'])((?:\\.|(?!\1).)+)\1/g)) texts.push(unescape(m[2]!));
+  expect(texts.length).toBeGreaterThan(200);
+  expect(missing(texts)).toEqual([]);
+});
+
+it("every text of the saved crafts and trades is listed", () => {
+  const files = import.meta.glob(["./item/saved-work.ts", "./components/SavedList.vue", "../src-tauri/src/saved.rs"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const texts: string[] = [];
+  // Marked by say(); in Rust, the errors shown: whole sentences.
+  for (const source of Object.values(files)) for (const m of source.matchAll(/(?:(?<![\w.$])say\(\s*"((?:\\.|[^"\\])+)"|"([A-Z][^"]+\.)"\.into\(\))/g)) texts.push(unescape(m[1] ?? m[2]!));
+  expect(texts.length).toBeGreaterThan(15);
   expect(missing(texts)).toEqual([]);
 });
 
@@ -48,7 +88,7 @@ it("every message Wealth and Send /played can show has a French and a Spanish ve
 it("no text is written straight in a template, without t()", () => {
   const files = import.meta.glob(["./**/*.vue"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   // Names, formats and languages, the same everywhere; the fixed names of currencies in a list.
-  const same = /^(LazyPoe2|Reddit|English|Français|Español|· ilvl|· div|OCR ON|POESESSID|Name#1234|XXXX-XXXX-XXXX-XXXX)$/;
+  const same = /^(LazyPoe2|LazyPoe2 TW Dev|Reddit|English|Français|Español|· ilvl|· div|OCR ON|POESESSID|Name#1234|XXXX-XXXX-XXXX-XXXX)$/;
   const found: string[] = [];
   for (const [file, source] of Object.entries(files)) {
     const template = source.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->|<option>[^<]*<\/option>/g, "").replace(/\{\{[\s\S]*?\}\}/g, "");
@@ -58,4 +98,17 @@ it("no text is written straight in a template, without t()", () => {
     for (const text of template.split(tag)) found.push(`${file}: ${text.replace(/\s+/g, " ").trim()}`);
   }
   expect(found.filter((f) => /[A-Za-z]{3}/.test(f.slice(f.indexOf(": ") + 2)) && !same.test(f.slice(f.indexOf(": ") + 2)))).toEqual([]);
+});
+
+// Feature descriptions and help steps reach t() through data, rather than a literal call.
+it("feature descriptions and literal help steps are translated in French and Spanish", () => {
+  const files = import.meta.glob(["./components/HelpGuide.vue", "./components/HelpPage.vue"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const texts: string[] = [];
+  for (const source of Object.values(files)) {
+    for (const m of source.matchAll(/text:\s*"((?:\\.|[^"\\])+)"/g)) texts.push(unescape(m[1]!));
+    for (const list of source.matchAll(/steps:\s*\[([\s\S]*?)\]/g))
+      for (const m of list[1]!.matchAll(/"((?:\\.|[^"\\])+)"/g)) texts.push(unescape(m[1]!));
+  }
+  expect(texts.length).toBeGreaterThan(10);
+  expect(missing(texts)).toEqual([]);
 });

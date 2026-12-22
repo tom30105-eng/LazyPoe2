@@ -30,7 +30,7 @@ onUnmounted(() => unlisten?.());
       <span class="name">{{ t("League") }}</span>
       <select :value="settings.prices.league" @change="setLeague(($event.target as HTMLSelectElement).value)">
         <option value="">
-          {{ prices.leagues.length ? t("Current league: {league}", { league: currentLeague(prices.leagues) }) : t("Current league (softcore)") }}
+          {{ currentLeague(prices.leagues) ? t("Current league: {league}", { league: currentLeague(prices.leagues) }) : t("Current league (softcore)") }}
         </option>
         <option v-for="l in prices.leagues" :key="l.name" :value="l.name">{{ l.displayName }}</option>
         <option

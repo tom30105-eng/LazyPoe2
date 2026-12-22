@@ -53,6 +53,7 @@ function resistancesOf(item: ParsedItem, data: ModData): Map<Resistance, number>
 /** Weapon (elemental DPS by element too), defence and total values of both items (the price check's rows), then their resistances:
  * the elemental total with each element under it, and chaos on its own (it isn't in that total). */
 export function compareTotals(here: ParsedItem, mine: ParsedItem, data: ModData): CompareRow[] {
+  if (!compareSupported(here, mine)) return [];
   const round = (n: number) => Math.round(n * 10) / 10;
   const row = (id: string, label: string, a: number, b: number): CompareRow => ({ id, label, here: round(a), mine: round(b), diff: round(a - b) });
   const pick = (item: ParsedItem) =>
@@ -83,7 +84,12 @@ export function compareTotals(here: ParsedItem, mine: ParsedItem, data: ModData)
   return rows;
 }
 
+/** zh-TW damage, defence and resistance lines are not normalised to the numeric fields this
+ * comparison reads, and a missing value must never be shown as zero: no comparison with such a side. */
+export const compareSupported = (here: ParsedItem, mine: ParsedItem) => here.language !== "zh-TW" && mine.language !== "zh-TW";
+
 export function compareEffects(here: ParsedItem, mine: ParsedItem, data: ModData) {
+  if (!compareSupported(here, mine)) return [];
   const effects = (item: ParsedItem) => {
     // Source identities survive trade-row merging; labels cannot identify hybrid/duplicate contributions.
     const covered = new Set(tradeRows(item, data).rows.filter(r => r.partOf?.length).flatMap(r => r.sourceKeys ?? [r.key]));

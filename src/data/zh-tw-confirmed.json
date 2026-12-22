@@ -1,0 +1,48 @@
+{
+  "locale": "zh-TW",
+  "verifiedOn": "2026-12-21",
+  "repoeVersion": "1.0.0.5.3",
+  "repoeCommit": "6e752dda80a771424015c815def302642758bf30",
+  "bases": [
+    {
+      "id": "Metadata/Items/Quivers/FourQuiver3",
+      "name": "Sacral Quiver",
+      "label": "聖禮箭袋",
+      "itemClass": "Quiver",
+      "classLabel": "箭袋",
+      "domain": "item",
+      "tags": ["quiver", "default"],
+      "level": 16,
+      "implicitIds": ["QuiverImplicitLifeGainPerTarget1"],
+      "footer": "持弓時才可裝備。",
+      "sources": ["https://poe2db.tw/tw/Sacral_Quiver", "https://poe2db.tw/us/Sacral_Quiver", "https://github.com/Hsiung-Shao/exile-appraiser/issues/131"]
+    }
+  ],
+  "implicit": [
+    {
+      "id": "QuiverImplicitLifeGainPerTarget1",
+      "family": "LifeGainPerTarget",
+      "lines": [
+        {"statId": "base_life_gain_per_target", "en": "Gain (2-3) Life per Enemy Hit with Attacks", "label": "攻擊每擊中一名敵人，獲得#生命", "min": 2, "max": 3, "integer": true}
+      ],
+      "sources": ["https://poe2db.tw/tw/Sacral_Quiver", "https://poe2db.tw/us/Sacral_Quiver"]
+    }
+  ],
+  "affixes": [
+    {
+      "id": "ArrowPierceChance4",
+      "name": "of Skewering",
+      "label": "串起之",
+      "kind": "suffix",
+      "family": "ChanceToPierce",
+      "groups": ["ChanceToPierce"],
+      "domain": "item",
+      "level": 61,
+      "tier": 2,
+      "lines": [
+        {"statId": "base_chance_to_pierce_%", "en": "+(21-23)% Surpassing chance to Pierce a target", "label": "有+#%滿溢機率穿透一個目標", "min": 21, "max": 23, "integer": true}
+      ],
+      "sources": ["https://poe2db.tw/tw/Pierce", "https://poe2db.tw/us/Pierce", "https://poe2db.tw/us/Quivers"]
+    }
+  ]
+}

@@ -146,6 +146,11 @@ fn is_item_text(text: &str) -> bool {
     ["Item Class: ", "Classe d'objet : ", "Classe d’objet : ",
      "Classe d'objet: ", "Classe d’objet: ", "Clase de objeto: "]
         .iter().any(|header| text.starts_with(header))
+        || text.lines().next().is_some_and(|line| {
+            ["物品種類:", "物品種類："].iter().any(|header| {
+                line.strip_prefix(*header).is_some_and(|value| !value.trim().is_empty())
+            })
+        })
 }
 
 #[cfg(test)]
@@ -156,6 +161,11 @@ mod tests {
         assert!(is_item_text(include_str!("../../src/item/fixtures/rare-dagger-es.txt")));
         for text in ["Item Class: Daggers", "Classe d'objet : Dagues", "Classe d’objet: Dagues"] {
             assert!(is_item_text(text));
+        }
+        assert!(is_item_text(include_str!("../../src/item/fixtures/synthetic-zh-tw-advanced-quiver.txt")));
+        assert!(is_item_text("物品種類：箭袋\r\n稀有度: 魔法"));
+        for text in ["物品種類:", "物品種類： ", "物品种类: 箭袋", "物品種類別: 箭袋"] {
+            assert!(!is_item_text(text));
         }
         for text in ["", "Clase de objeto", "Clase de objeto inventado", "Classe de texte", "hello", "Rareza: Raro"] {
             assert!(!is_item_text(text));

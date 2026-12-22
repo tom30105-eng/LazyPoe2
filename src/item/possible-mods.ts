@@ -1,4 +1,5 @@
 import type { FrenchData } from "./french";
+import { verifiedZhTwEe2Mods, verifiedZhTwMods } from "./zh-tw";
 // Works out which modifiers can still roll in an item's free affix slots,
 // using the crafting rules: base tags, item level and mod groups.
 
@@ -86,6 +87,8 @@ export interface ModData {
   /** French texts (French game client and interface). */
   fr?: FrenchData;
   es?: FrenchData;
+  /** Traditional Chinese (Taiwanese client) texts from EE2 cmn-Hant; stat keys use zhTwStatKey. */
+  zhTW?: FrenchData;
   /** Real spawn weights, from poe2db (RePoE only has 0/1). */
   weights?: ModWeights;
   /** Stat key -> official trade API stat ids, for "Search on the trade site" (see trade.ts). */
@@ -172,7 +175,7 @@ export function clearModCaches() {
   bloodforgedCache.clear();
 }
 /** Mods that can roll on a base (cached: filtering ~2000 mods on every render adds up). */
-function modPool(baseName: string, data: ModData): ModDef[] {
+export function modPool(baseName: string, data: ModData): ModDef[] {
   let pool = poolCache.get(baseName);
   if (!pool) {
     const base = data.bases[baseName];
@@ -189,7 +192,9 @@ export function isRelic(item: ParsedItem, data: ModData): boolean {
 
 /** Finds the base; magic item names wrap the base name with affix names. */
 export function findBaseName(item: ParsedItem, data: ModData): string | undefined {
+  if (item.language === "zh-TW" && !item.baseLabel) return undefined;
   if (data.bases[item.baseType]) return item.baseType;
+  if (item.language === "zh-TW") return undefined;
   let best: string | undefined;
   for (const name of Object.keys(data.bases)) {
     if (item.baseType.includes(name) && (!best || name.length > best.length)) best = name;
@@ -220,8 +225,13 @@ function familyTiers(sortedByLevelDesc: ModDef[], weight: WeightOf = noWeight): 
 export function currentModTiers(item: ParsedItem, data: ModData): (ModTier[] | undefined)[] {
   const baseName = findBaseName(item, data);
   const pool = baseName ? modPool(baseName, data) : [];
+  const zhTw = item.language === "zh-TW";
+  const verified = item.language !== "zh-TW" ? undefined
+    : item.zhTwSource === "ee2" ? verifiedZhTwEe2Mods(item, data) : verifiedZhTwMods(item, data);
   return item.mods.map((mod) => {
-    const def = pool.find((d) => d.kind === mod.kind && d.name === mod.name);
+    const def = pool.find((d) => zhTw
+      ? d === verified?.get(mod)
+      : d.kind === mod.kind && d.name === mod.name);
     if (!def) return undefined;
     const family = pool.filter((d) => d.kind === def.kind && d.type === def.type).sort((a, b) => b.level - a.level);
     return familyTiers(family, weightOf(baseName!, data));
@@ -243,10 +253,17 @@ export function baseTiers(baseName: string, data: ModData): { name: string; base
     .sort((a, b) => b.base.level - a.base.level);
 }
 
+/** zh-TW items are predicted from when their base and state are known; unread modifiers are named on screen. */
+export function hasSupportedAffixes(item: ParsedItem, data: ModData): boolean {
+  if (item.language !== "zh-TW") return true;
+  return item.zhTwSource === "ee2" ? !!verifiedZhTwEe2Mods(item, data) : !!verifiedZhTwMods(item, data);
+}
+
 export function possibleMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
+  if (!hasSupportedAffixes(item, data)) return undefined;
   const baseName = findBaseName(item, data);
   if (!baseName) return undefined;
-  return familiesFrom(item, baseName, modPool(baseName, data), takenGroups(item, modPool(baseName, data)), data);
+  return familiesFrom(item, baseName, modPool(baseName, data), takenGroups(item, modPool(baseName, data), data), data);
 }
 
 const desecratedCache = new Map<string, ModDef[]>();
@@ -255,6 +272,7 @@ const desecratedCache = new Map<string, ModDef[]>();
  * (Abyssal lords', "Lightless"), with the same rules (free groups, item level).
  */
 export function desecratedMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
+  if (!hasSupportedAffixes(item, data)) return undefined;
   const baseName = findBaseName(item, data);
   const base = baseName ? data.bases[baseName] : undefined;
   if (!baseName || !base) return undefined;
@@ -263,12 +281,13 @@ export function desecratedMods(item: ParsedItem, data: ModData): PossibleMods | 
     pool = [...modPool(baseName, data), ...data.desecrated.filter((m) => canSpawn(m, base))];
     desecratedCache.set(baseName, pool);
   }
-  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data)), data);
+  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data), data), data);
 }
 
 const bloodforgedCache = new Map<string, ModDef[]>();
 /** Bloodforged mods a Bloodmark can turn into on this item (reforging). */
 export function bloodforgedMods(item: ParsedItem, data: ModData): PossibleMods | undefined {
+  if (!hasSupportedAffixes(item, data)) return undefined;
   const baseName = findBaseName(item, data);
   const base = baseName ? data.bases[baseName] : undefined;
   if (!baseName || !base) return undefined;
@@ -277,11 +296,15 @@ export function bloodforgedMods(item: ParsedItem, data: ModData): PossibleMods |
     pool = (data.bloodforged ?? []).filter((m) => canSpawn(m, base));
     bloodforgedCache.set(baseName, pool);
   }
-  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data)), data);
+  return familiesFrom(item, baseName, pool, takenGroups(item, modPool(baseName, data), data), data);
 }
 
 /** Groups already taken by the item's existing affixes. */
-function takenGroups(item: ParsedItem, pool: ModDef[]): Set<string> {
+function takenGroups(item: ParsedItem, pool: ModDef[], data: ModData): Set<string> {
+  if (item.language === "zh-TW") {
+    const verified = item.zhTwSource === "ee2" ? verifiedZhTwEe2Mods(item, data) : verifiedZhTwMods(item, data);
+    return new Set([...(verified?.values() ?? [])].flatMap((def) => def.groups));
+  }
   const taken = new Set<string>();
   for (const mod of item.mods) {
     if (mod.kind !== "prefix" && mod.kind !== "suffix") continue;

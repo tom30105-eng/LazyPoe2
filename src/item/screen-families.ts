@@ -1,6 +1,7 @@
 /**
- * The modifiers a screen read is matched to: those of the last item checked, or else of the base
- * named on screen (the Well of Souls shows the item's tooltip), or else of every kind of item.
+ * The modifiers a screen read is matched to: those of the last item checked that can get some
+ * (not currency or an omen), or else of the base named on screen (the Well of Souls shows the
+ * item's tooltip), or else of every kind of item.
  */
 import { parseItem, type ParsedItem } from "./parser";
 import { desecratedMods, possibleMods, type ModData, type ModFamily } from "./possible-mods";
@@ -39,8 +40,27 @@ function allFamilies(data: ModData): ModFamily[] {
   return (everyKind = [...seen.values()]);
 }
 
+/**
+ * Whether an item has a modifier pool a screen read can use. Currency, omens, gems… have none:
+ * checking one (an omen before the Well of Souls) must not become the screen read's item.
+ */
+export function hasModPool(item: ParsedItem, data: ModData): boolean {
+  return familiesOf(item, data).length > 0;
+}
+
+/**
+ * The item a screen read is about: the one shown if it can get modifiers, else the last one
+ * checked that could; null when neither could (the base named on screen is used instead).
+ */
+export function screenItem(shown: ParsedItem | null, last: ParsedItem | null, data: ModData): ParsedItem | null {
+  if (shown && hasModPool(shown, data)) return shown;
+  return last && hasModPool(last, data) ? last : null;
+}
+
 export function screenFamilies(item: ParsedItem | null, lines: ScreenLine[], data: ModData): ModFamily[] {
-  if (item) return familiesOf(item, data);
+  // An item without a modifier pool (currency, omen…) falls back to the base on screen.
+  const own = item ? familiesOf(item, data) : [];
+  if (own.length) return own;
   const bases = new Map(Object.keys(data.bases).map((name) => [shape(name), name]));
   for (const line of lines) {
     const name = bases.get(shape(line.text));

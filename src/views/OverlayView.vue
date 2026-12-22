@@ -1,11 +1,16 @@
+<!-- Lucide icons: ISC / Feather MIT; see public/lucide-LICENSE.txt. -->
 <script setup lang="ts">
+import AppIcon from "../components/AppIcon.vue";
 import { OverlayLifetime } from "../overlay-lifetime";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
 import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
 import ItemView from "../components/ItemView.vue";
 import { scoreSkipped } from "../item/item-rules";
+import CraftingView from "../components/CraftingView.vue";
+import AdvancedTrading from "../components/AdvancedTrading.vue";
+import type { ItemStart } from "../item/advanced-trade";
 import TradePanel from "../components/TradePanel.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import MapCheckView from "../components/MapCheckView.vue";
@@ -13,22 +18,24 @@ import { isMapItem } from "../item/map-check";
 import { profileRules, saveProfileRules } from "../profiles";
 import type { MapCheck } from "../settings";
 import { inList, matchNames, matchScreen, noteAnchor, unpricedRewards, type ScreenLine } from "../item/screen-read";
-import { screenFamilies } from "../item/screen-families";
+import { hasModPool, screenFamilies, screenItem } from "../item/screen-families";
 import MarketView from "../components/MarketView.vue";
 import { exchangeUrl, marketName } from "../item/market";
 import type { ParsedItem } from "../item/parser";
 import { canPriceCheck } from "../item/gem-trade";
 import { readItem } from "../mod-data";
-import { applyLanguage, t } from "../i18n";
+import { applyLanguage, language, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent } from "../events";
 import { applyStrikeRemoved, applyTextColors, changesBetween, getSettings, saveSettings, type Settings } from "../settings";
-import { priceLabel, prices, refreshPrices, resolveLeague } from "../prices";
+import { priceLabel, prices, refreshPrices } from "../prices";
+import { followLeague, LEAGUE_UNKNOWN } from "../league";
 import { modData } from "../mod-data";
 import { UNKNOWN_BASE, tradeSearch, tradeUrl } from "../item/trade";
 import { debugLog } from "../debug";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { DONATE_URL } from "../links";
+import { frameOwner } from "../frame-owner";
 
 type ResizeDirection = Parameters<ReturnType<typeof getCurrentWindow>["startResizeDragging"]>[0];
 
@@ -42,12 +49,21 @@ const RESIZE_EDGES: ResizeDirection[] = [
 ];
 
 const item = ref<ParsedItem | null>(null);
-/** The last item copied (kept when a later copy fails): the screen read gives its tiers. */
+/**
+ * The last item copied that can get modifiers (kept when a later copy fails, or is currency
+ * such as an omen): the screen read gives its tiers.
+ */
 const lastItem = ref<ParsedItem | null>(null);
+/** The item a screen read gives the tiers of: the one shown if it can get modifiers, else the last. */
+const tierItem = computed(() => screenItem(item.value, lastItem.value, modData));
 /** The copied text of the item shown (saved as "my gear" on request). */
 const itemText = ref("");
 /** The shown item's colours (most frequent tier mark, gear score verdict), for the title bar or border. */
 const frameColours = ref<{ grade?: string; score?: string }>({});
+/** Only the view that set the colours clears them (the next view sends its own first). */
+const frame = frameOwner((c) => (frameColours.value = c));
+const ITEM_FRAME = Symbol("item");
+const TRADE_FRAME = Symbol("price check");
 /** The colour each spot gets, as the options place them. */
 const frameAt = (spot: "title" | "border") => {
   const ic = settings.value?.itemCheck;
@@ -88,30 +104,75 @@ const dragging = ref(false);
 const currencyBar = ref(false);
 /** The price check is shown instead of the mods (Alt + F, or the magnifier). */
 const tradeMode = ref(false);
+/** Advanced Crafting shown, with an item or without one (its shortcut, the hammer, or the price check's button). */
+const craftView = ref(false);
+/** Advanced Trading shown, with an item or without one (its shortcut, or the price check's button). */
+const tradingView = ref(false);
+/** The price check's search, when Advanced Trading was opened from it. */
+const tradingStart = ref<ItemStart | null>(null);
+/** One of the two, over everything else: wider, when the screen has the room for it. */
+const advancedView = computed(() => craftView.value || tradingView.value);
+/** Advanced Trading's item: none for a Taiwanese copy, whose trade search isn't verified yet (as canPriceCheck). */
+const tradingItem = computed(() => (item.value?.language === "zh-TW" ? null : item.value));
 /** A waystone or tablet: the map check shown (its tab), rather than crafting or price. */
 const mapView = ref(false);
 const isMap = computed(() => !!item.value && isMapItem(item.value) && settings.value?.mapCheck?.enabled !== false);
 /** A screen read shown (the screen read shortcut), over the item. */
 let ocrRevision = 0;
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
-/** The league searched (the one chosen at the top of the options; "" = the current one). */
-const league = ref("Standard");
-async function refreshLeague() {
-  league.value = await resolveLeague(settings.value?.prices?.league ?? "").catch(() => "Standard");
+/** The league searched (the one chosen at the top of the options, or the current one); "" while unknown. */
+const leagues = followLeague(
+  () => (settings.value ? (settings.value.prices?.league ?? "") : undefined),
+  () => refreshPrices(settings.value?.prices),
+);
+const league = leagues.league;
+/** Before a search on the trade site: without a league, says so and nothing opens. */
+async function leagueKnown(): Promise<boolean> {
+  if (await leagues.resolve()) return true;
+  error.value = t(LEAGUE_UNKNOWN);
+  onLayout();
+  return false;
 }
+watch(league, (name) => {
+  if (!name || error.value !== t(LEAGUE_UNKNOWN)) return;
+  error.value = null;
+  onLayout();
+});
 /** Donors don't see the "Support LazyPoe2" line at the bottom. */
 const supporter = ref(true);
 const refreshSupporter = async () => (supporter.value = await invoke<boolean>("supporter_status"));
 
 /** Unscaled width of the content: columns, plus the currency bar when open. */
-const contentWidth = () => COLUMN_WIDTH * columns.value + (currencyBar.value && !tradeMode.value ? CURRENCY_BAR_WIDTH : 0);
+const contentWidth = () => COLUMN_WIDTH * columns.value + (currencyBar.value && !tradeMode.value && !advancedView.value && item.value?.language !== "zh-TW" ? CURRENCY_BAR_WIDTH : 0);
 
 const savedScale = () => settings.value?.overlay.scale ?? 1;
 
+/**
+ * Room kept free for the buttons at the top right (their number varies: currencies, price check,
+ * pin, close…), from the content's right edge to the first button, plus a gap. The item's name
+ * and the price check's title wrap before it instead of running under the buttons.
+ */
+const actions = ref<HTMLElement | null>(null);
+const actionsRoom = ref(0);
+const ACTIONS_GAP = 8;
+function measureActions() {
+  const first = actions.value?.firstElementChild;
+  const box = panel.value;
+  if (!first || !box) return;
+  const style = getComputedStyle(box);
+  const contentRight = box.getBoundingClientRect().right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+  const room = Math.ceil(Math.max(0, contentRight - first.getBoundingClientRect().left)) + ACTIONS_GAP;
+  if (room !== actionsRoom.value) actionsRoom.value = room;
+}
+onUpdated(measureActions);
+onMounted(() => { measureActions(); window.addEventListener("resize", measureActions); });
+onUnmounted(() => window.removeEventListener("resize", measureActions));
+
 const panelStyle = computed(() => ({
+  ...(actionsRoom.value ? { "--actions-room": `${actionsRoom.value}px` } : {}),
   width: detached.value ? "100vw" : `${contentWidth() * zoom.value}px`,
   height: detached.value ? "100vh" : undefined,
-  fontSize: `${BASE_FONT_SIZE * zoom.value}px`,
+  fontSize: `${Math.max(language.value === "zh-TW" ? 12 : 0, BASE_FONT_SIZE * zoom.value)}px`,
   background: `rgba(20, 17, 14, ${settings.value?.overlay.opacity ?? 0.95})`,
   // Behind the sticky item name: nearly opaque, so what scrolls under it doesn't show through.
   "--panel-bg": `rgba(20, 17, 14, ${Math.max(settings.value?.overlay.opacity ?? 0.95, 0.97)})`,
@@ -159,12 +220,13 @@ async function show(keepColumns = false, ocrSession?: number) {
   }
   detached.value = false;
   zoom.value = savedScale();
-  if (!keepColumns) columns.value = 1;
+  if (advancedView.value) columns.value = advancedColumns();
+  else if (!keepColumns) columns.value = 1;
   await nextTick();
   const maxHeight = await invoke<number>("overlay_max_height");
   if (!lifetime.current(ticket)) return;
   let height = measure();
-  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value) {
+  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !advancedView.value) {
     // Too tall for the game window: prefixes and suffixes side by side.
     columns.value = 2;
     await nextTick();
@@ -172,6 +234,9 @@ async function show(keepColumns = false, ocrSession?: number) {
   }
   await fitWindow(contentWidth() * zoom.value, Math.min(height, maxHeight), ticket, ocrSession);
 }
+
+/** Advanced Crafting and Advanced Trading: two columns side by side, when the screen has the room for it. */
+const advancedColumns = () => (settings.value?.overlay.twoColumns !== false && COLUMN_WIDTH * 2 * zoom.value <= window.screen.availWidth * 0.75 ? 2 : 1);
 
 let saveTimer: number | undefined;
 /**
@@ -277,7 +342,7 @@ function naturalHeight(): number {
  * its height follows, as far as the game window allows; its place and width stay the user's.
  */
 async function onLayout() {
-  if (!shown.value || !item.value) return;
+  if (!shown.value || (!item.value && !advancedView.value)) return;
   if (!detached.value) return show(true);
   markAutoResize();
   await invoke("fit_overlay_height", { contentHeight: naturalHeight() });
@@ -285,7 +350,7 @@ async function onLayout() {
 
 /** A tooltip taller than the window: grow it (down to the game's height), then back. */
 async function onTooltipSpace(event: Event) {
-  if (!shown.value || detached.value || !item.value) return;
+  if (!shown.value || detached.value || (!item.value && !advancedView.value)) return;
   const ticket = lifetime.ticket();
   const wanted = (event as CustomEvent<{ height: number }>).detail.height;
   const maxHeight = await invoke<number>("overlay_max_height");
@@ -350,6 +415,10 @@ const forMe = (target?: string | null) => !target || target === myLabel;
 const tradePanel = ref<InstanceType<typeof TradePanel> | null>(null);
 /** Magnifier: opens the price check; once in it, searches the ticked rows on the trade site. */
 async function onMagnifier() {
+  if (advancedView.value) {
+    tradeMode.value = true;
+    return leaveAdvanced();
+  }
   if (tradeMode.value && market.value) return openExchange();
   if (tradeMode.value && tradePanel.value) return tradePanel.value.search();
   await toggleTrade();
@@ -362,20 +431,20 @@ onMounted(async () => {
   window.addEventListener("blur", onBlur);
   window.addEventListener("focusin", onFocusIn);
   // Back from the options or help opened with the gear or "?": the same item, as it was.
-  listen("reopen-overlay", () => item.value && show(true)).then((u) => (unlistenReopen = u));
+  listen("reopen-overlay", () => (item.value || advancedView.value) && show(true)).then((u) => (unlistenReopen = u));
   window.addEventListener("pointerdown", onPointerDownType, true);
   window.addEventListener("focusout", onFocusOut);
   window.addEventListener("resize", onResize);
   window.addEventListener("tooltip-space", onTooltipSpace);
   settings.value = await getSettings();
-  refreshLeague();
+  leagues.check();
   currencyBar.value = settings.value.overlay.currencyBar !== false;
   await refreshSupporter();
   refreshPrices(settings.value.prices);
   unlisteners.push(
     await listen<Settings>("settings-changed", ({ payload }) => {
       settings.value = payload;
-      refreshLeague();
+      leagues.check();
       currencyBar.value = payload.overlay.currencyBar !== false;
       refreshSupporter();
       refreshPrices(payload.prices);
@@ -408,30 +477,47 @@ onMounted(async () => {
       if (revision !== ocrRevision) return;
       screenRead.value = { lines: payload.lines, error: payload.error };
       tradeMode.value = false;
+      craftView.value = tradingView.value = false;
       error.value = null;
       show(false, payload.session);
     }),
   );
   unlisteners.push(
-    await listen<ItemCopyEvent>("item-copy", ({ payload }) => {
+    await listen<ItemCopyEvent>("item-copy", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       screenRead.value = null;
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
-        if (item.value) lastItem.value = item.value;
+        if (item.value && hasModPool(item.value, modData)) lastItem.value = item.value;
         itemText.value = payload.text;
         error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
         tradeMode.value = payload.trade === "panel" && !!item.value && (tradeable.value || !!market.value);
         // A waystone or tablet copied with the mod check: the map check first.
-        mapView.value = isMap.value && payload.trade !== "panel" && payload.trade !== "site";
+        mapView.value = isMap.value && payload.trade !== "panel" && payload.trade !== "site" && payload.trade !== "craft" && payload.trade !== "advanced";
         compareNow.value = payload.trade === "compare";
+        craftView.value = payload.trade === "craft";
+        tradingStart.value = null;
+        tradingView.value = payload.trade === "advanced";
+        if (advancedView.value) error.value = null;
         if (payload.trade === "site" && item.value && tradeable.value) searchTrade();
         if (payload.trade === "site" && market.value) openExchange();
       } else if (item.value && shown.value) {
-        // A failed copy while an item is shown (the cursor left the item): keep it.
+        // A failed copy while an item is shown (the cursor left the item): keep it, and open
+        // Advanced Crafting on it if that is the shortcut pressed.
+        if (payload.trade === "craft" && !craftView.value) await toggleCraft();
+        if (payload.trade === "advanced" && !tradingView.value) await openTrading(null);
         return;
+      } else if (payload.trade === "advanced" || payload.trade === "craft") {
+        // No item under the cursor: an empty search or the saved crafts, not an error.
+        item.value = null;
+        tradeMode.value = false;
+        error.value = null;
+        tradingStart.value = null;
+        tradingView.value = payload.trade === "advanced";
+        craftView.value = payload.trade === "craft";
       } else {
         item.value = null;
+        craftView.value = tradingView.value = false;
         error.value = payload.error;
       }
       show();
@@ -441,6 +527,7 @@ onMounted(async () => {
   invoke("overlay_ready").catch(() => {});
 });
 onUnmounted(() => {
+  leagues.stop();
   lifetime.dispose();
   invalidateWindowWork();
   unlisteners.forEach((unlisten) => unlisten());
@@ -503,14 +590,8 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
     // Read again by itself (Options → Experimental): "OCR ON" with a green dot while it runs.
     live: !!settings.value?.screenReadFollow,
   });
-  // The lines' area, a little wider, to check they're still on screen.
-  const all = [...found, ...unpriced];
-  const left = Math.min(...all.map((m) => m.x)) - 10;
-  const top = Math.min(...all.map((m) => m.y)) - 10;
-  const right = Math.max(...all.map((m) => m.x + m.width)) + 10;
-  const bottom = Math.max(...all.map((m) => m.y + m.height)) + 10;
   try {
-    await invoke("show_labels", { session, labels, watch: { x: left, y: top, width: right - left, height: bottom - top }, names: [...found.map((m) => m.name), ...unpriced.map(l=>l.text)] });
+    await invoke("show_labels", { session, labels, names: [...found.map((m) => m.name), ...unpriced.map(l=>l.text)] });
     return true;
   } catch {
     // A rejected label session must never fall back to reopening the OCR panel.
@@ -525,7 +606,7 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
 async function showTierLabels(lines: ScreenLine[], session?: number): Promise<boolean> {
   // The item's tooltip may be on screen too: only the lines under its "Well of Souls" note.
   const note = lines.find((l) => /well of souls to reveal|puits des [âa]mes pour r[ée]v[ée]ler/i.test(l.text));
-  const found = matchScreen(lines, screenFamilies(item.value ?? lastItem.value, lines, modData)).filter((m) => m.rank && (!note || m.y > note.y));
+  const found = matchScreen(lines, screenFamilies(tierItem.value, lines, modData)).filter((m) => m.rank && (!note || m.y > note.y));
   if (!found.length) return false;
   const tierCount = (m: (typeof found)[number]) => m.family.allTiers.length || m.family.tiers.length;
   const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean }[] = found.map((m) => ({
@@ -538,12 +619,8 @@ async function showTierLabels(lines: ScreenLine[], session?: number): Promise<bo
   }));
   const first = noteAnchor(found)!;
   labels.push({ x: first.x, y: Math.round(first.y - first.height * 1.4), height: first.height, text: t("Experimental OCR: a line may be missed or misread"), muted: true });
-  const left = Math.min(...found.map((m) => m.x)) - 10;
-  const top = Math.min(...found.map((m) => m.y)) - 10;
-  const right = Math.max(...found.map((m) => m.x + m.width)) + 10;
-  const bottom = Math.max(...found.map((m) => m.y + m.height)) + 10;
   try {
-    await invoke("show_labels", { session, labels, watch: { x: left, y: top, width: right - left, height: bottom - top }, names: found.map((m) => m.text) });
+    await invoke("show_labels", { session, labels, names: found.map((m) => m.text) });
     return true;
   } catch {
     // A rejected label session must never fall back to reopening the OCR panel.
@@ -562,6 +639,7 @@ async function closeScreenRead() {
 /** The tabs of a waystone or tablet: map check, crafting (the mods view) or price. */
 async function showTab(tab: "map" | "craft" | "price") {
   mapView.value = tab === "map";
+  await leaveAdvanced();
   tradeMode.value = tab === "price";
   await nextTick();
   onLayout();
@@ -575,6 +653,33 @@ async function saveMapCheck(check: MapCheck) {
   await saveSettings({ mapCheck });
 }
 
+/** Hammer, or the price check's button: Advanced Crafting instead of what is shown, and back. */
+async function toggleCraft() {
+  craftView.value = !craftView.value;
+  tradingView.value = false;
+  await refit();
+}
+/** Advanced Trading, from the price check's search as it is, or from the item. */
+async function openTrading(start: ItemStart | null) {
+  tradingStart.value = start;
+  tradingView.value = true;
+  craftView.value = false;
+  await refit();
+}
+/** Back from either: what was shown before, or nothing when there was no item. */
+async function leaveAdvanced() {
+  if (!advancedView.value) return;
+  craftView.value = tradingView.value = false;
+  if (!item.value) return hide();
+  await refit();
+}
+/** Their width differs from the other views'; pinned, the window stays the user's. */
+async function refit() {
+  await nextTick();
+  if (detached.value) await onLayout();
+  else await show();
+}
+
 /** Magnifier: the price check instead of the mods, and back. */
 async function toggleTrade() {
   tradeMode.value = !tradeMode.value;
@@ -585,15 +690,13 @@ async function toggleTrade() {
 
 /** Opens the item's search on the official trade site with the usual ticks (Alt + T). */
 async function openExchange() {
-  if (!market.value) return;
-  await refreshLeague();
+  if (!market.value || !(await leagueKnown()) || !market.value) return;
   const url = exchangeUrl(market.value, modData, league.value, settings.value?.trade?.saleType);
   if (url) await openUrl(url);
 }
 
 async function searchTrade() {
-  if (!item.value) return;
-  await refreshLeague();
+  if (!item.value || !(await leagueKnown()) || !item.value) return;
   const search = tradeSearch(item.value, modData, settings.value?.trade);
   if (!search.found.searchable) {
     error.value = t(UNKNOWN_BASE);
@@ -617,56 +720,42 @@ async function searchTrade() {
     @pointercancel="onPointerUp"
   >
     <span v-if="debugState.recording" class="recording" :title="t('Recording a problem')"></span>
-    <div class="actions">
+    <div ref="actions" class="actions">
       <button
-        v-if="item && !tradeMode"
+        v-if="item && !tradeMode && !advancedView && item.language !== 'zh-TW'"
         class="icon currency-toggle"
         :class="{ active: currencyBar }"
         :title="t(currencyBar ? 'Hide currencies' : 'Currencies: see what each one can add')"
         @click="toggleCurrencyBar"
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <!-- A coin: a dollar sign in a circle -->
-          <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9.5" />
-            <path d="M15 8.5c-.5-.9-1.6-1.5-3-1.5c-1.9 0-3 .9-3 2.3c0 3 6 1.6 6 4.6c0 1.4-1.2 2.4-3 2.4c-1.5 0-2.6-.6-3.1-1.6M12 5.5v13" />
-          </g>
-        </svg>
+        <AppIcon name="coins" style="width:18px;height:18px" />
       </button>
       <button
         v-if="item && (tradeable || market)"
         class="icon trade"
-        :class="{ active: tradeMode }"
-        :title="t(tradeMode ? 'Search on the trade site (opens your browser)' : 'Price check: tick what to search on the trade site')"
-        :aria-label="t(tradeMode ? 'Search on the trade site (opens your browser)' : 'Price check')"
+        :class="{ active: tradeMode && !advancedView }"
+        :title="t(tradeMode && !advancedView ? 'Search on the trade site (opens your browser)' : 'Price check: tick what to search on the trade site')"
+        :aria-label="t(tradeMode && !advancedView ? 'Search on the trade site (opens your browser)' : 'Price check')"
         @click="onMagnifier"
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <!-- A magnifying glass -->
-          <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <circle cx="10.5" cy="10.5" r="6" />
-            <path d="M15 15 20.5 20.5" />
-          </g>
-        </svg>
+        <AppIcon name="search" style="width:18px;height:18px" />
+      </button>
+      <button
+        v-if="item && !screenRead"
+        class="icon craft-toggle"
+        :class="{ active: craftView }"
+        :title="t(craftView ? 'Close Advanced Crafting' : 'Advanced Crafting: every crafting method, simulated on this item')"
+        :aria-label="t(craftView ? 'Close Advanced Crafting' : 'Advanced Crafting')"
+        :aria-pressed="craftView"
+        @click="toggleCraft"
+      >
+        <AppIcon name="hammer" style="width:18px;height:18px" />
       </button>
       <button class="icon help" :title="t('Help')" :aria-label="t('Help')" @click="openHelp">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 16.6v.4" />
-          </g>
-        </svg>
+        <AppIcon name="circle-question-mark" style="width:18px;height:18px" />
       </button>
       <button class="icon gear" :title="t('Options')" :aria-label="t('Options')" @click="openOptions()">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <!-- Same outline gear as the main window's title bar. -->
-          <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.2"
-            d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Zm7.4-2.2.1-1-.1-1 2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6-.1 1 .1 1-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6Z"
-          />
-        </svg>
+        <AppIcon name="settings" style="width:18px;height:18px" />
       </button>
       <button
         class="icon pin"
@@ -674,28 +763,45 @@ async function searchTrade() {
         :title="t(pinned ? 'Unpin (close automatically again)' : 'Pin: keep this window open')"
         @click="togglePin"
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path fill="currentColor" d="M14.5 2.5 21.5 9.5 19.4 10.3 15.6 14.1 15.9 18.7 14.1 20.5 9.9 16.3 4.6 21.6 3.2 21.6 3.2 20.2 8.5 14.9 4.3 10.7 6.1 8.9 10.7 9.2 14.5 5.4Z" />
-        </svg>
+        <AppIcon :name="pinned ? 'pin-off' : 'pin'" style="width:18px;height:18px" />
       </button>
-      <button v-if="pinned" class="icon close" :title="t('Close')" @click="hide">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M6 6 18 18M18 6 6 18" />
-        </svg>
+      <!-- In every view, pinned or not: closes this window only. -->
+      <button class="icon close" :title="t('Close')" :aria-label="t('Close')" @click="hide">
+        <AppIcon name="x" style="width:18px;height:18px" />
       </button>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
     <nav v-if="isMap && !screenRead" class="tabs">
-      <button :class="{ active: mapView }" @click="showTab('map')">{{ t("Map check") }}</button>
-      <button :class="{ active: !mapView && !tradeMode }" @click="showTab('craft')">{{ t("Crafting") }}</button>
-      <button v-if="tradeable" :class="{ active: !mapView && tradeMode }" @click="showTab('price')">{{ t("Price") }}</button>
+      <button :class="{ active: mapView && !advancedView }" @click="showTab('map')">{{ t("Map check") }}</button>
+      <button :class="{ active: !mapView && !tradeMode && !advancedView }" @click="showTab('craft')">{{ t("Crafting") }}</button>
+      <button v-if="tradeable" :class="{ active: !mapView && tradeMode && !advancedView }" @click="showTab('price')">{{ t("Price") }}</button>
     </nav>
     <ScreenReadView
       v-if="screenRead"
       :lines="screenRead.lines"
       :error="screenRead.error"
-      :item="item ?? lastItem"
+      :item="tierItem"
       @back="closeScreenRead"
+      @layout="onLayout"
+    />
+    <AdvancedTrading
+      v-else-if="tradingView"
+      :item="tradingItem"
+      :start="tradingStart"
+      :options="settings?.trade"
+      :league="league"
+      :back="!item ? t('Close') : tradeMode ? t('Back to the price check') : t('Back to the item')"
+      :rules="tradingItem && settings?.itemCheck?.showScore && !scoreSkipped(tradingItem, settings.itemCheck.tradeSkip) ? profileRules(settings) : undefined"
+      :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
+      @back="leaveAdvanced"
+      @layout="onLayout"
+    />
+    <CraftingView
+      v-else-if="craftView"
+      :item="item"
+      :units="settings?.prices?.enabled ? settings.prices.units : []"
+      :show-chances="settings?.showChances"
+      @back="leaveAdvanced"
       @layout="onLayout"
     />
     <MapCheckView
@@ -713,6 +819,7 @@ async function searchTrade() {
       :league="league"
       :sellers="tradeMode"
       :options="settings?.trade"
+      @advanced="openTrading(null)"
       @layout="onLayout"
     />
     <TradePanel
@@ -724,9 +831,11 @@ async function searchTrade() {
       :rules="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.tradeSkip) ? profileRules(settings) : undefined"
       :grade-rules="profileRules(settings)"
       :own-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
-      @frame="(c) => (frameColours = c)"
+      @frame="(c) => frame.set(TRADE_FRAME, c)"
       :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
       @back="toggleTrade"
+      @craft="toggleCraft"
+      @advanced="openTrading"
       @layout="onLayout"
     />
     <ItemView v-else-if="item" :item="item" :columns="columns" :currency-bar="currencyBar"
@@ -745,7 +854,7 @@ async function searchTrade() {
       @save-gear="saveGear"
       :weapon-sets="settings?.itemCheck?.weaponSets"
       :active-set="settings?.itemCheck?.activeSet"
-      @frame="(c) => (frameColours = c)"
+      @frame="(c) => frame.set(ITEM_FRAME, c)"
       @open-option="openOptions"
       @layout="onLayout"
     />
@@ -783,8 +892,9 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 .panel.detached { max-height: none; }
 .panel { user-select: none; }
 .panel.dragging { cursor: move; }
-.error { color: #e07a5f; margin: 0; padding-right: 8.4rem; }
-.tabs { display: flex; gap: 0.3rem; margin: 0 8.4rem 0.5rem 0; }
+.error { color: #e07a5f; margin: 0; padding-right: var(--actions-room, 8.4rem); }
+/* A narrow overlay: the tabs wrap before the buttons. */
+.tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 var(--actions-room, 8.4rem) 0.5rem 0; }
 .tabs button {
   background: #1e1a15; color: #a59e8a; border: 1px solid #3a342a; border-radius: 4px;
   padding: 0.15rem 0.6rem; font: inherit; font-size: 0.85em; cursor: pointer;
@@ -797,10 +907,17 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
   background: #ff4b3e; pointer-events: none; animation: blink 1.2s infinite;
 }
 @keyframes blink { 50% { opacity: 0.25; } }
-.panel :deep(h2) { padding-right: 10.2rem; }
+/* Titles stop before the buttons (measured, see actionsRoom); the item's header as a whole, so its
+   second line (base type, or the price check's league) does too. */
+.panel :deep(h2) { padding-right: var(--actions-room, 10.2rem); }
+.panel :deep(.item-head) { padding-right: var(--actions-room, 10.2rem); }
+.panel :deep(.item-head h2) { padding-right: 0; }
+.panel :deep(h2) { overflow-wrap: break-word; }
+:global(html[lang="zh-TW"]) .panel :deep(.item > .meta:first-of-type) { padding-inline-end: 7rem; }
 /* Buttons stay at the top right while the overlay scrolls: a zero-height sticky row, first in the panel. */
 .actions {
-  position: sticky; top: -0.15rem; z-index: 3; height: 0;
+  /* Above the resize edges: a click on the corner of the last button never starts a resize. */
+  position: sticky; top: -0.15rem; z-index: 11; height: 0;
   margin: -0.15rem -0.3rem 0 0; display: flex; justify-content: flex-end; gap: 0.3rem;
 }
 /* "Support LazyPoe2", bottom left (away from the resize corner), kept at the bottom edge (sticky offsets count from inside the 0.6rem padding). */
@@ -845,13 +962,15 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 }
 .icon {
   display: flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px; padding: 0;
+  /* Smaller only in an overlay narrower than its default width, to leave room for the title. */
+  width: clamp(20px, 5.4vw, 28px); height: clamp(20px, 5.4vw, 28px); padding: 0; flex: none;
   background: #1e1a15; border: 1px solid #4a4234; border-radius: 4px;
   color: #7d725d; cursor: pointer;
 }
 .icon:hover { border-color: #8a7c60; color: #c9c2ad; }
-.currency-toggle.active, .pin.active { color: #2fd6a6; border-color: #2fd6a6; background: #10302a; }
-.close:hover { color: #e07a5f; border-color: #e07a5f; }
+.currency-toggle.active, .craft-toggle.active, .pin.active { color: #2fd6a6; border-color: #2fd6a6; background: #10302a; }
+/* Red like the main window's close button, in every theme (the theme colours any hovered button). */
+.actions .icon.close:hover { background: #b3302a; border-color: #b3302a; color: #fff; }
 .resize { position: fixed; z-index: 10; }
 .North, .South { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
 .East, .West { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }

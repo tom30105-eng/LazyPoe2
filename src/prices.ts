@@ -102,14 +102,16 @@ export async function loadLeagues(): Promise<PriceLeague[]> {
   return prices.leagues;
 }
 
-/** The current softcore trade league: the first one poe.ninja actively follows. */
+/** The current softcore trade league: the first one poe.ninja actively follows ("": not known). */
 export function currentLeague(leagues: PriceLeague[]): string {
-  return (leagues.find((l) => !l.hardcore && l.indexed) ?? leagues.find((l) => !l.hardcore) ?? { name: "Standard" }).name;
+  return (leagues.find((l) => !l.hardcore && l.indexed) ?? leagues.find((l) => !l.hardcore) ?? { name: "" }).name;
 }
 
 /** The league the settings point to; empty = the current softcore trade league. */
 export async function resolveLeague(league: string): Promise<string> {
-  return league || currentLeague(await loadLeagues());
+  const name = league || currentLeague(await loadLeagues());
+  if (!name) throw new Error("poe.ninja lists no current league");
+  return name;
 }
 
 let loading: Promise<void> | null = null;

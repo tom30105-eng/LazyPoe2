@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The LazyPoe2 window: options, help, updates. The only one that updates, restarts, starts with Windows, exports, imports, and changes the trade login or the donor code.",
+  "description": "The LazyPoe2 TW Dev window: options, help, settings export/import and login controls. Executable updates and autostart are disabled.",
   "windows": [
     "main"
   ],
@@ -22,12 +22,6 @@
     "core:window:allow-set-focus",
     "core:window:allow-set-always-on-top",
     "core:window:allow-close",
-    "updater:allow-check",
-    "updater:allow-download-and-install",
-    "process:allow-restart",
-    "autostart:allow-enable",
-    "autostart:allow-disable",
-    "autostart:allow-is-enabled",
     {
       "identifier": "opener:allow-open-url",
       "allow": [
@@ -66,10 +60,7 @@
     "allow-debug-line",
     "allow-price-leagues",
     "allow-price-overview",
-    "allow-trade-login-status",
     "allow-trade-exchange",
-    "allow-trade-travel",
-    "allow-hide-overlay",
     "allow-back-to-overlay",
     "allow-diagnostic-info",
     "allow-open-log",
@@ -78,8 +69,6 @@
     "allow-export-settings",
     "allow-import-pick",
     "allow-import-apply",
-    "allow-trade-login-set",
-    "allow-trade-login-clear",
     "allow-debug-record",
     "allow-debug-report",
     "allow-open-debug-report"

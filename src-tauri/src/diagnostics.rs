@@ -67,6 +67,8 @@ pub fn summary(app: &AppHandle) -> String {
             shortcuts.close_overlay.label
         ),
         format!("Notepad shortcut: {}", shortcut_code(&shortcuts.notepad)),
+        format!("Advanced Crafting shortcut: {}", shortcut_code(&shortcuts.advanced_crafting)),
+        format!("Advanced Trading shortcut: {}", shortcut_code(&shortcuts.advanced_trading)),
         format!(
             "Overlay: scale {:.2}, position {}",
             s.overlay.scale,
@@ -98,6 +100,8 @@ pub fn summary(app: &AppHandle) -> String {
                 ("close", &alt.close_overlay),
                 ("show window", &alt.show_window),
                 ("notepad", &alt.notepad),
+                ("advanced crafting", &alt.advanced_crafting),
+                ("advanced trading", &alt.advanced_trading),
                 ("hideout", &alt.hideout),
             ]
             .iter()
@@ -106,10 +110,6 @@ pub fn summary(app: &AppHandle) -> String {
             .collect();
             format!("Alternate shortcuts: {}", if set.is_empty() { "none".into() } else { set.join(", ") })
         },
-        format!(
-            "Trade-site login (travel to hideout): {}",
-            if crate::trade_session::get(app).is_some() { "saved (value never shown)" } else { "none" }
-        ),
         format!(
             "Chat commands (against GGG's rules, opt-in): {}{}",
             if s.chat_commands { "ON" } else { "off" },

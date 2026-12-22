@@ -1,9 +1,10 @@
-// Parser for the text Path of Exile 2 puts on the clipboard, in English, French or Spanish.
+// Parser for the text Path of Exile 2 puts on the clipboard, in English, French, Spanish or Traditional Chinese.
 // Supports the advanced copy (Ctrl+Alt+C), which annotates each modifier
 // with its affix type, name, tier and tags. A French item keeps its French texts
 // for display; french.ts then finds its English base and mod names.
 
 import { parseWeaponStats, type WeaponStats } from "./weapon";
+import confirmedZhTw from "../data/zh-tw-confirmed.json";
 import kalguuran from "../data/kalguuran-skills.json";
 
 export type ModKind = "prefix" | "suffix" | "implicit" | "unique" | "other";
@@ -12,6 +13,10 @@ export interface ParsedMod {
   kind: ModKind;
   /** Extra words before "Prefix/Suffix Modifier", e.g. "Desecrated". */
   qualifier?: string;
+  /** Canonical identity when verified against bundled data. */
+  canonicalId?: string;
+  /** Copied affix name when resolved to a canonical name. */
+  nameLabel?: string;
   /** Affix name, e.g. "Minstrel's". */
   name?: string;
   tier?: number;
@@ -20,7 +25,7 @@ export interface ParsedMod {
   lines: string[];
 }
 
-export type GameLanguage = "en" | "fr" | "es";
+export type GameLanguage = "en" | "fr" | "es" | "zh-TW";
 
 export interface Defences {
   armour?: number;
@@ -38,6 +43,8 @@ const DEFENCE_LINES: [keyof Defences, RegExp][] = [
 export interface ParsedItem {
   /** Language of the game client that copied the item. */
   language?: GameLanguage;
+  /** zh-TW only: which data identified the item (validated POE2DB pairs, or bundled EE2 texts like FR/ES). */
+  zhTwSource?: "poe2db" | "ee2";
   /** Item class as shown in game (in the game's language). */
   itemClassLabel?: string;
   /** Base name as shown in game, for French items. */
@@ -74,6 +81,8 @@ export interface ParsedItem {
   /** Allocated notables outside the modifiers (Distorted Amulet). Anointed ones are in `enchants`. */
   allocations?: string[];
   mods: ParsedMod[];
+  /** Standalone equipment description copied after the modifiers. */
+  footer?: string[];
   /** Damage and attack speed, for weapons. */
   weapon?: WeaponStats;
   /** Armour, evasion and energy shield as shown (quality and the item's mods included). */
@@ -94,15 +103,22 @@ interface Labels {
   itemClass: RegExp;
   rarity: RegExp;
   itemLevel: RegExp;
-  quality: RegExp;
+  quality?: RegExp;
   corrupted: string;
-  sanctified: string;
-  mirrored: string;
-  unidentified: string;
+  sanctified?: string;
+  mirrored?: string;
+  unidentified?: string;
   rarities: Record<string, string>;
 }
 
 const LABELS: Record<GameLanguage, Labels> = {
+  "zh-TW": {
+    itemClass: /^物品種類[:：] *(\S.*)$/,
+    rarity: /^稀有度[:：] *(\S.*)$/,
+    itemLevel: /^物品等級[:：] *(\d+)$/,
+    corrupted: "已汙染",
+    rarities: { 普通: "Normal", 魔法: "Magic", 稀有: "Rare", 傳奇: "Unique" },
+  },
   en: {
     itemClass: /^Item Class: (.+)$/,
     rarity: /^Rarity: (.+)$/,
@@ -186,6 +202,13 @@ export function parseItem(text: string): ParsedItem | null {
   const rarityText = find(labels.rarity);
   if (!itemClass || !rarityText) return null;
   const rarity = labels.rarities[rarityText] ?? rarityText;
+  if (language === "zh-TW") {
+    const levels = sections.slice(1).flat().filter((line) => /^物品等級[:：]/.test(line));
+    if (!Object.prototype.hasOwnProperty.call(labels.rarities, rarityText) ||
+        header.filter((line) => labels.itemClass.test(line)).length !== 1 ||
+        header.filter((line) => labels.rarity.test(line)).length !== 1 ||
+        levels.length > 1 || levels.some((line) => !labels.itemLevel.test(line))) return null;
+  }
 
   const nameLines = header.filter((l) => !labels.itemClass.test(l) && !labels.rarity.test(l));
   const item: ParsedItem = {
@@ -205,8 +228,16 @@ export function parseItem(text: string): ParsedItem | null {
   if(["Skill Gems","Support Gems"].includes(itemClass)) item.gem={kind:itemClass==="Support Gems"?"support":"skill"};
   if(item.gem?.kind==="skill" && kalguuran.skills.includes(item.baseType)) item.gem.kalguuran=true;
 
-  for (const section of sections.slice(1)) {
-    parseSection(section, item, labels);
+  const lastSection = sections.length - 1 - [...sections].reverse().findIndex((section) => section.length > 0);
+  for (const [index, section] of sections.entries()) {
+    if (index === 0) continue;
+    if (language === "zh-TW") {
+      if (index === lastSection && section.length === 1 && confirmedZhTw.bases.some((base) => base.footer === section[0])) {
+        item.footer = section;
+      } else {
+        parseZhTwSection(section, item, labels);
+      }
+    } else parseSection(section, item, labels);
   }
   // The properties section comes first, before any modifier.
   if (sections[1] && !sections[1].some((l) => /^\{ /.test(l))) item.properties = [...sections[1]];
@@ -218,6 +249,94 @@ export function parseItem(text: string): ParsedItem | null {
     }
   }
   return item;
+}
+
+// Syntax observed in public clipboard reports; a recognised header alone is not a mod identity.
+const ZH_TW_MOD_HEADER =
+  /^\{ *((?:(?:已工藝|已褻瀆|已破裂) +)*)(前綴|後綴|固定詞綴|傳奇詞綴)(?: +"([^"]+)")? *(?:\(階層[:：] *([1-9]\d*)\))?(?: +[—–-] +(.+?))? *\}$/;
+// Qualifiers seen on Taiwanese client copies, as the EN header words before "Prefix/Suffix Modifier".
+const ZH_TW_QUALIFIERS: Record<string, string> = { 已工藝: "Crafted", 已褻瀆: "Desecrated", 已破裂: "Fractured" };
+const ZH_TW_MOD_KINDS: Record<string, ModKind> = {
+  前綴: "prefix", 後綴: "suffix", 固定詞綴: "implicit", 傳奇詞綴: "unique",
+};
+
+function parseZhTwSection(section: string[], item: ParsedItem, labels: Labels): void {
+  // Observed Taiwanese client property/requirements blocks (EE2 issue #69).
+  // Only consume an entire recognized metadata section before the item level.
+  if (item.itemLevel === undefined && !section.some(line => line.startsWith("{"))) {
+    const suffix = "(?: \\(augmented\\))?";
+    const property = new RegExp(`^(?:品質(?:[（(][^）)]+詞綴[）)])?[:：] *\\+\\d+%|物理傷害: \\d+-\\d+|暴擊率: \\d+(?:\\.\\d+)?%|每秒攻擊次數: \\d+(?:\\.\\d+)?|護甲值: \\d+)${suffix}$`);
+    if (section.some(line => property.test(line)) && section.every(line => property.test(line) || line === item.itemClassLabel)) return;
+    if (/^需求[:：]$/.test(section[0]) && section.length > 1 && section.slice(1).every(line => /^(?:等級|力量|敏捷|智慧)[:：] *\d+(?: \(unmet\))?$/.test(line))) {
+      const level = /^等級[:：] *(\d+)$/.exec(section[1]);
+      if (level) item.requiredLevel = Number(level[1]);
+      return;
+    }
+    if (section.length === 1 && /^插槽[:：] *(?:S(?: +S)*|[BGR](?:-[BGR])*)$/.test(section[0])) return;
+  }
+  // Live copies (2026-12-22): before the item level come only properties, requirements and sockets
+  // ("護甲值: 135 (augmented)", "需求: 等級 61, 45 力量, 45 敏捷", "精魂: 100"): never modifiers.
+  if (item.itemLevel === undefined && !section.some((line) => line.startsWith("{") || labels.itemLevel.test(line))) {
+    for (const line of section) {
+      const level = /^需求[:：] *等級 +(\d+)(?:[,，]|$)/.exec(line);
+      if (level) item.requiredLevel = Number(level[1]);
+    }
+    return;
+  }
+  // Header-less sections after it: granted skills, runes, the fractured marker and notes are not modifiers.
+  if (!section.some((line) => line.startsWith("{"))) {
+    if (section.every((line) => /^賦予技能[:：]/.test(line))) {
+      item.grantedSkills = [...(item.grantedSkills ?? []), ...section];
+      return;
+    }
+    if (section.every((line) => line.endsWith(" (rune)"))) {
+      item.runes.push(...section.map((line) => stripSuffix(line, " (rune)")));
+      return;
+    }
+    if (section.length === 1 && (section[0] === "破裂之物" || /^備註[:：]/.test(section[0]))) return;
+  }
+  let mod: ParsedMod | undefined;
+  for (const line of section) {
+    // Unknown brace headers also open a new block. Their lines must never become part
+    // of the previous (possibly verified) modifier.
+    if (line.startsWith("{")) {
+      const header = ZH_TW_MOD_HEADER.exec(line);
+      if (header) {
+        const [, qualifier, kind, name, tier, tags] = header;
+        item.isAdvancedCopy = true;
+        mod = {
+          kind: ZH_TW_MOD_KINDS[kind],
+          ...(qualifier ? { qualifier: qualifier.trim().split(/ +/).map((word) => ZH_TW_QUALIFIERS[word]).join(" ") } : {}),
+          name,
+          tier: tier ? Number(tier) : undefined,
+          tags: tags?.split(/[,，] */).map((tag) => tag.trim()) ?? [],
+          lines: [],
+        };
+      } else {
+        mod = { kind: "other", tags: [], lines: [line] };
+      }
+      item.mods.push(mod);
+      continue;
+    }
+
+    const level = labels.itemLevel.exec(line);
+    const requirement = /^需求[:：] *等級 +(\d+)$/.exec(line);
+    if (level) {
+      item.itemLevel = Number(level[1]);
+      mod = undefined;
+    } else if (line === labels.corrupted) {
+      item.corrupted = true;
+      mod = undefined;
+    } else if (mod) {
+      mod.lines.push(line);
+    } else if (requirement) {
+      item.requiredLevel = Number(requirement[1]);
+    } else {
+      // Plain copy can contain aggregate stats. Keep the lines without guessing affix identities.
+      mod = { kind: "other", tags: [], lines: [line] };
+      item.mods.push(mod);
+    }
+  }
 }
 
 function parseSection(section: string[], item: ParsedItem, labels: Labels): void {
@@ -240,7 +359,7 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (required) item.requiredLevel = Number(required[1]);
     const stack = /^(?:Stack Size|Taille de la pile|Taille de pile)\s*:\s*([\d\s.,\u00a0]+)\//.exec(line);
     if (stack) item.stackSize = Number(stack[1].replace(/[\s.,\u00a0]/g, ""));
-    const quality = labels.quality.exec(line);
+    const quality = labels.quality?.exec(line);
     if (quality) item.quality = Number(quality[1]);
     const catalyst = /^(?:Quality|Qualit[ée])\s*\(([^)]+)\)\s*:\s*\+(\d+)%/.exec(line);
     if (catalyst) { item.qualityType = catalyst[1]; item.quality = Number(catalyst[2]); }
@@ -249,7 +368,7 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (line === labels.corrupted) item.corrupted = true;
     if (line === labels.sanctified) item.sanctified = true;
     if (line === labels.mirrored) item.mirrored = true;
-    if (line === labels.unidentified || line.startsWith(`${labels.unidentified} (`)) {
+    if (labels.unidentified && (line === labels.unidentified || line.startsWith(`${labels.unidentified} (`))) {
       item.unidentified = true;
       const tier = /\((?:Tier|Palier|Rang|Grado) ?:? ?(\d+)\)$/.exec(line);
       if (tier) item.unidentifiedTier = Number(tier[1]);
